@@ -40,7 +40,7 @@ page use the same definitions (`estyma_local/catalog.py`).
 | 8857 | Heating circuit 1 pump | 8-bit | 0 off, 1 on |
 | 16385 | Heating circuit 1 flow temperature | ÷10 | °C |
 | 16389 | Burner power | 8-bit | 0..100 % |
-| 16391 | Lambda PWM | 8-bit | 0..100 |
+| 16391 | Blower power (cloud field lambda_pwm_sub1, but it follows the blower curve 8801..8805) | 8-bit | 0..100 % |
 
 ## User settings (main cloud panel)
 
