@@ -21,7 +21,7 @@ confirms this, so it is used below to settle fields whose value stayed constant.
 | 8473,1 | x1 (low byte) | `kociol_temp_spalin_sub1` / temp_exhaust_boiler_sub1 | 46..113 C (flue gas, NOT fuel level as guessed earlier) |
 | 8480,1 | /100 | `spaliny_tlen_sub1` / oxygen_content_exhaust_sub1 | 0..20.95 % O2 |
 | 16389,1 | x1 (low byte) | `moc_palnika_sub1` / power_output_boiler_sub1 | 0..75 % burner power |
-| 16391,1 | low byte | `lambda_pwm_sub1` / lamda_pwm_sub1 | 0..100 |
+| 16391,1 | low byte | `lambda_pwm_sub1` / lamda_pwm_sub1 | 0..100 % blower power (follows the blower curve 8801..8805 despite the cloud name) |
 | 8199,1 | low byte | `palnik_status_sub1_int` / current_status_burner_sub1_int | 0..10 burner state |
 | 8823,1 | low byte | `kociol_stan_pompy_sub1` / status_boiler_pump_sub1 | 0/1 |
 | 8196,1 | x1 | `kociol_temp_obli_sub1` / temp_boiler_obli_sub1 | 7..80 calculated boiler target |

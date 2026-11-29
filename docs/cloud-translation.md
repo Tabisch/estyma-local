@@ -42,7 +42,7 @@ Polish abbreviations used in the keys:
 | `palnik_status_sub1` | burner status (text) | `burner_status_text` | current_status_burner_sub1 | 8199,1 | Text in the account's UI language, see enums. |
 | `palnik_status_sub1_int` | burner status (number) | `burner_status` | current_status_burner_sub1_int | 8199,1 low byte | See enums. |
 | `palnik_zgoda_na_prace_sub1` | burner permission to run | `burner_enabled` | burner_enabled_sub1 | ? | Text ("ja" = yes). |
-| `lambda_pwm_sub1` | lambda probe PWM | `lambda_pwm` | lamda_pwm_sub1 ✏ | 16391,1 low byte | Typo "lamda". |
+| `lambda_pwm_sub1` | blower power (despite the name) | `lambda_pwm` | lamda_pwm_sub1 ✏ | 16391,1 low byte | Typo "lamda". |
 | `lambda_temp_sub1` | lambda probe temperature | `temp_lambda` | temp_lamda_sub1 ✏ | ? | Typo "lamda". 0 here. |
 | `lambda_tak_nie_sub1` | lambda probe fitted (yes/no) | `lambda_installed` | state_lamda_sub1 ✏ | one of the 0x101 flags | Typo, and it is a "fitted" flag, not a state. |
 | `licznik_paliwa_sub1` | fuel counter | `fuel_total` (kg) | consumption_fuel_total_current_sub1 | 8484,1 /10 | Cloud value has one decimal digit: 541570 = 54157.0 kg. |

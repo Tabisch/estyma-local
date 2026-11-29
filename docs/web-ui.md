@@ -9,7 +9,7 @@ discovery's `origin.sw_version`).
 - **Monitor** (`/`): the values the controller reports to the cloud,
   decoded from the proxied traffic and refreshed every 10 s: boiler, buffer,
   heating circuit, outside and flue gas temperatures, O2, burner power and
-  state, boiler pump, lambda PWM, fuel counter, the reported setpoints with
+  state, boiler pump, blower power, fuel counter, the reported setpoints with
   their limits, and the connection state (last exchange, cloud status, last
   value the cloud wrote to the controller). Charts cover the last 1 to 48
   hours; click a name in the temperature chart's legend to hide or show its

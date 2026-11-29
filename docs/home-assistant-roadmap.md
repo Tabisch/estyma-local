@@ -182,7 +182,7 @@ One HA device "Estyma boiler" (model from `8485` device type, firmware from
 | Flue gas temperature | sensor, °C | 8473,1 low byte | |
 | Flue gas oxygen | sensor, % | 8480,1 /100 | |
 | Burner power | sensor, % | 16389,1 low byte | |
-| Lambda PWM | sensor, diagnostic | 16391,1 low byte | |
+| Blower power | sensor, diagnostic | 16391,1 low byte | entity key `lambda_pwm` |
 | Burner status | sensor, enum (off, ignition, glowing, modulating, burn-out, cleaning, sustain, error, unknown N) | 8199,1 low byte | |
 | Boiler pump / circuit 1 pump | binary_sensor, running | 8823 / 8857 low byte | |
 | Boiler on | switch | 8197,1 low byte (write 0/1) | write confirmed; needs extra care, see safety |

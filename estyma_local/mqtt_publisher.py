@@ -133,8 +133,9 @@ ENTITIES = [
     ("binary_sensor", "alarm", "Alarm", {"device_class": "problem"}),
     ("sensor", "alarm_code", "Alarm code", {"icon": "mdi:alert-circle-outline"}),
     ("sensor", "alarm_text", "Alarm text", {"icon": "mdi:alert-circle-outline"}),
-    ("sensor", "lambda_pwm", "Lambda PWM", dict(_DIAG, state_class="measurement",
-                                                enabled_by_default=False)),
+    # Key stays lambda_pwm so existing Home Assistant entities keep their history.
+    ("sensor", "lambda_pwm", "Blower power", dict(_DIAG, state_class="measurement", unit_of_measurement="%",
+                                                  enabled_by_default=False)),
     ("sensor", "last_report", "Last report", dict(_DIAG, device_class="timestamp")),
     ("sensor", "mode", "Server mode", dict(_DIAG, icon="mdi:server-network")),
 ]

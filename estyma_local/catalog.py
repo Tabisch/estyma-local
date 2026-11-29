@@ -91,7 +91,8 @@ REGS = [
     Reg(16385, "Heating circuit 1 temperature", "Heizkreis 1 Temperatur", "d10", "°C", "live",
         doc="Heating circuit 1 flow temperature", plausible=(-20, 120)),
     Reg(16389, "Burner power", "Brennerleistung", "u8", "%", "live", note="0..100 %", plausible=(0, 100)),
-    Reg(16391, "Lambda PWM", "Lambda-PWM", "u8", "", "live", note="0..100", plausible=(0, 255)),
+    Reg(16391, "Blower power", "Gebläseleistung", "u8", "%", "live", note="0..100 %", plausible=(0, 255),
+        doc="Blower power (cloud field lambda_pwm_sub1, but it follows the blower curve 8801..8805)"),
 
     # -- user settings (main cloud panel) -----------------------------------
     Reg(8197, "Controller on/off", "Regler an/aus", "u8", "", "user", values=_ONOFF, plausible=(0, 1)),

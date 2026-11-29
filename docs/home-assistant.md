@@ -30,7 +30,7 @@ Entities:
 | Fuel cost today, fuel cost yesterday (EUR) | the above × the pellet batch price per tonne |
 | Burner starts today, failed burner starts today, burner hours today, burner starts yesterday, average burn yesterday (min) | 8199 via the history store |
 | Alarm (problem on/off, newest alarm slot as attributes), alarm code, alarm text (e.g. "start failure"; `none` when no alarm) | 16400..16460 |
-| Last report, server mode, lambda PWM (diagnostic; lambda PWM disabled by default) | |
+| Last report, server mode, blower power (diagnostic, entity `lambda_pwm`, disabled by default; 16391) | |
 | Heating circuit 1 program, room comfort / eco temperature, buffer top / bottom target | 8292, 8242, 8264, 8468, 8469 |
 | Weekly timer circuit 1, Monday .. Sunday (comfort hours, e.g. `06-22`) | 8486..8510 |
 
