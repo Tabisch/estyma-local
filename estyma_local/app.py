@@ -241,7 +241,8 @@ def run(cfg: Settings) -> int:
                      settings_read_interval=cfg.settings_read_minutes * 60,
                      write_timeout=cfg.write_timeout, write_min_interval=cfg.write_min_interval,
                      clock_sync_interval=cfg.clock_sync_hours * 3600,
-                     tz=load_tz(cfg.controller_tz), state_file=cfg.state_file, events=events)
+                     tz=load_tz(cfg.controller_tz), state_file=cfg.state_file, events=events,
+                     raw_logs=raw)
     fallback = None
     if cfg.upstream:
         try:

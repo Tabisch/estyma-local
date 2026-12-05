@@ -112,8 +112,8 @@ class WriteFlowTest(unittest.TestCase):
         self.assertEqual(c.next_writes(local_reply=False), [])
         events = [r["event"] for r in c.recent]
         self.assertEqual(events, ["requested", "sent", "confirmed"])
-        files = [f for f in os.listdir(d) if f.startswith("writes-")]
-        self.assertEqual(len(files), 1)
+        # writes-*.jsonl only while the raw logs are on (test_events.py)
+        self.assertFalse([f for f in os.listdir(d) if f.startswith("writes-")])
 
     def test_bool_readback(self):
         c, clock, _ = make()

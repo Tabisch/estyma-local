@@ -9,8 +9,8 @@ heating controller:
 * the queue of local writes (``ZAPIS``) with read-back confirmation, and the
   audit log of every write: local ones, the cloud's (seen in its replies) and
   settings changed at the boiler itself. It goes to the ``writes`` table of
-  ``history.sqlite3`` (events.py); without that database to
-  ``writes-YYYY-MM-DD.jsonl`` next to the logs.
+  ``history.sqlite3`` (events.py). ``writes-YYYY-MM-DD.jsonl`` next to the
+  logs gets a copy only while the raw logs are on (raw_logs.py).
 
 Safety rules (see docs/home-assistant-roadmap.md, "Writes, setpoints and
 safety"):
@@ -358,7 +358,8 @@ class Controller:
                  allow_untested_writes: bool = False, settings_read_interval: float = 3600,
                  write_timeout: float = 120, write_min_interval: float = 10,
                  clock_sync_interval: float = 6 * 3600, tz=None,
-                 state_file: str | None = None, clock=time.time, events=None) -> None:
+                 state_file: str | None = None, clock=time.time, events=None,
+                 raw_logs=None) -> None:
         if mode not in ("proxy", "hybrid", "local"):
             raise ValueError(f"unknown MODE {mode!r} (proxy, hybrid or local)")
         self.mode = mode
@@ -373,7 +374,8 @@ class Controller:
         self.tz = tz or timezone.utc
         self.state_file = state_file or os.path.join(log_dir, "state.json")
         self.clock = clock
-        self.events = events                 # events.EventLog, or None: writes-*.jsonl
+        self.events = events                 # events.EventLog (the write log)
+        self.raw_logs = raw_logs             # raw_logs.RawLogSetting: also writes-*.jsonl when on
         self._lock = threading.RLock()
 
         self.registers: dict = {}            # (reg, idx) -> (ts, raw)
@@ -474,9 +476,10 @@ class Controller:
         if self.events is not None:
             try:
                 self.events.record_write(now, rec)
-                return
-            except Exception as exc:  # fall back to the file rather than lose it
+            except Exception as exc:  # never break a write because of the log
                 print(f"write log failed: {type(exc).__name__}: {exc}", flush=True)
+        if self.raw_logs is None or not self.raw_logs.enabled:
+            return
         path = os.path.join(self.log_dir, f"writes-{datetime.now(timezone.utc):%Y-%m-%d}.jsonl")
         try:
             os.makedirs(self.log_dir, exist_ok=True)

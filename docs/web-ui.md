@@ -107,8 +107,9 @@ discovery's `origin.sw_version`).
   section comes first; the *Debugging/Development* section groups the
   *Poll the Estyma cloud* switch (see [cloud-monitoring.md](cloud-monitoring.md)),
   *Keep raw traffic logs (debugging)*, off by default: writes every
-  exchange to `exchanges-*.jsonl`, gzipped every hour (about 0.6 MB a day).
-  The register history in `history.sqlite3` is kept either way, so this is
+  exchange to `exchanges-*.jsonl`, gzipped every hour (about 0.6 MB a day),
+  and every write step to `writes-*.jsonl`. The register history and the
+  write and alarm log in `history.sqlite3` are kept either way, so this is
   only needed to debug or to decode new registers. The choice is kept in
   `raw-logs.json`; until it is first changed, `RAW_LOGS` decides (default
   `0`). Switching it needs the admin login.

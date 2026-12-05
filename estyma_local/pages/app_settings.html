@@ -87,7 +87,7 @@ code { font-size: .85em; }
 
 <div class="card">
   <div class="row">
-    <div class="what"><b data-i18n="rl.name">Keep raw traffic logs (debugging)</b><span class="sub" data-i18n="rl.sub">Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour. Only needed to debug or to decode new registers.</span></div>
+    <div class="what"><b data-i18n="rl.name">Keep raw traffic logs (debugging)</b><span class="sub" data-i18n="rl.sub">Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour, and every write step to writes-*.jsonl. Only needed to debug or to decode new registers.</span></div>
     <button class="btn" id="rl-toggle" type="button" disabled></button>
   </div>
   <div class="row sub-row">
@@ -131,7 +131,7 @@ const I18N = {
     "lr.needauth": "Only the admin login can change this",
     "lr.unavailable": "Not available: auto delete did not start (see the container log).",
     "lr.about": "Old logs are checked right after a change and then every hour. This applies to exchanges-*, cloud-* and writes-*.jsonl (and .jsonl.gz); state.json, registers.json and history.sqlite3 are never deleted.",
-    "rl.name": "Keep raw traffic logs (debugging)", "rl.sub": "Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour. Only needed to debug or to decode new registers.",
+    "rl.name": "Keep raw traffic logs (debugging)", "rl.sub": "Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour, and every write step to writes-*.jsonl. Only needed to debug or to decode new registers.",
     "rl.about": "The history of all register values is kept in history.sqlite3 either way (only the values that changed, about 0.5 MB a day); the monitor refills its charts from it after a restart. Raw logs take about 0.6 MB a day.",
     "rl.on": "Switch on", "rl.off": "Switch off", "rl.s.on": "On", "rl.s.off": "Off, only the history is kept",
     "rl.files": "{n} raw log files, {size}", "rl.hist": "history: {size} since {since}", "rl.histerr": "history problem: {e}",
@@ -167,7 +167,7 @@ const I18N = {
     "lr.needauth": "Nur mit der Admin-Anmeldung änderbar",
     "lr.unavailable": "Nicht verfügbar: Das automatische Löschen ist nicht gestartet (siehe Container-Log).",
     "lr.about": "Alte Logs werden direkt nach einer Änderung und dann stündlich geprüft. Gilt für exchanges-*, cloud-* und writes-*.jsonl (und .jsonl.gz); state.json, registers.json und history.sqlite3 werden nie gelöscht.",
-    "rl.name": "Rohe Verkehrs-Logs behalten (Fehlersuche)", "rl.sub": "Schreibt jeden Austausch zwischen Regler und Cloud in exchanges-*.jsonl, stündlich gzip-komprimiert. Nur zur Fehlersuche oder zum Entschlüsseln neuer Register nötig.",
+    "rl.name": "Rohe Verkehrs-Logs behalten (Fehlersuche)", "rl.sub": "Schreibt jeden Austausch zwischen Regler und Cloud in exchanges-*.jsonl, stündlich gzip-komprimiert, und jeden Schreibschritt in writes-*.jsonl. Nur zur Fehlersuche oder zum Entschlüsseln neuer Register nötig.",
     "rl.about": "Der Verlauf aller Registerwerte wird in jedem Fall in history.sqlite3 gespeichert (nur geänderte Werte, etwa 0,5 MB am Tag); der Monitor füllt seine Diagramme nach einem Neustart daraus. Rohe Logs brauchen etwa 0,6 MB am Tag.",
     "rl.on": "Einschalten", "rl.off": "Ausschalten", "rl.s.on": "An", "rl.s.off": "Aus, nur der Verlauf wird gespeichert",
     "rl.files": "{n} rohe Logdateien, {size}", "rl.hist": "Verlauf: {size} seit {since}", "rl.histerr": "Problem mit dem Verlauf: {e}",

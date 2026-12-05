@@ -67,8 +67,8 @@ How a write works:
   to the `writes` table of `history.sqlite3` in the logs volume and listed on
   the page and on the *Events* page (`/events`). The cloud's own writes (seen
   in its replies, in `proxy` and `hybrid` mode) and settings changed at the
-  boiler itself are logged there too. Without the database the steps go to
-  `writes-YYYY-MM-DD.jsonl` as before.
+  boiler itself are logged there too. A copy also goes to
+  `writes-YYYY-MM-DD.jsonl` while *Keep raw traffic logs* is on.
 
 `local` mode answers every `/device/connect` itself with the same reply
 layout as the cloud: the register list (learned from the cloud while running

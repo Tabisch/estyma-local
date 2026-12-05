@@ -58,6 +58,21 @@ class LocalWriteTest(Base):
         self.assertEqual((row["reg"], row["idx"], row["old"], row["polls"]), (8195, 1, 60, 1))
         self.assertFalse([f for f in os.listdir(self.dir) if f.startswith("writes-")])
 
+    def test_jsonl_copy_follows_raw_log_switch(self):
+        from estyma_local.raw_logs import RawLogSetting
+        raw = RawLogSetting(self.dir, environ={})
+        c = Controller("hybrid", self.dir, writes_enabled=True, clock=self.clock,
+                       events=self.events, raw_logs=raw)
+        c.observe_report(report())
+        c.request_write("boiler_target", 61)
+        files = lambda: [f for f in os.listdir(self.dir) if f.startswith("writes-")]  # noqa: E731
+        self.assertEqual(files(), [])
+        raw.configure(True)
+        self.clock.t += 30
+        c.request_write("boiler_target", 62)
+        self.assertEqual(len(files()), 1)
+        self.assertEqual(len(self.events.writes()), 3)   # the database has all of them
+
     def test_recent_survives_restart(self):
         c = self.controller()
         c.observe_report(report())
