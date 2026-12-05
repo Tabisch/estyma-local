@@ -4,7 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "estyma-local"
-version = "0.1.0"
+# Keep in step with the newest v* release tag (the image and the web UI
+# footer take their version from the tag, not from here).
+version = "1.0.4"
 description = "Local replacement for the Estyma heating system's cloud server"
 readme = "README.md"
 requires-python = ">=3.11"

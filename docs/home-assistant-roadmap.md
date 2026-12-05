@@ -7,43 +7,35 @@ This is a plan, not a spec. Register numbers and protocol details live in
 [register-mapping.md](register-mapping.md) and
 [cloud-translation.md](cloud-translation.md).
 
-## Where we are (2026-11-08)
+## Where we are (2026-12-05)
 
 Done:
 
-- Transparent logging proxy between controller and cloud (router DNAT), logs
-  every `POST /device/connect` exchange.
-- Cloud recorder that polls the cloud web API, plus `compare_cloud_proxy.py`
-  to line cloud fields up with registers.
-- Live monitor on the web UI (port 8089), decoding `ZAPISZ_ODCZYT`.
-- Protocol understood for reads: one endpoint, loose `k=v&` form body padded
-  with NULs, reply with `ODCZYT` (registers to report), optional `ZAPIS`
-  (values to write) and `SERVER_INFO`.
-- Most live values, setpoints and the alarm registers are mapped.
-- Cloud writes confirmed (proxy log 2026-11-08): `8195,1=61` set the boiler
-  target (read back about 30 s later), `8197,1=0/1` switches the boiler
-  off/on. Every write carries `4112,1=1` (apply flag). The cloud repeats the
-  same `ZAPIS` on each poll until the controller's report shows the new
-  value; there is no other acknowledgement. While a write is pending the
-  controller polls faster (about 14 s instead of 20 s).
-
-Phase 2 first cut (local server core, see [operating-modes.md](operating-modes.md)):
-`MODE=proxy|hybrid|local`, protocol parser and reply builder
-(`estyma_local/protocol.py`), register state persisted in `state.json`, write queue
-with allow-list, range checks, rate limit, read-back confirmation, timeout
-and audit log (`estyma_local/controller.py`), controls on the monitor page, local
-replies with clock sync and alarm slot tracking, optional cloud mirror and
-local fallback. Writable: `8195` and `8197` only. Tests in `tests/` use
-synthetic messages. Not yet run against the real controller in `hybrid` or
-`local` mode.
+- **Protocol** for reads and writes: one endpoint, loose `k=v&` form body
+  padded with NULs, reply with `ODCZYT` (registers to report), optional
+  `ZAPIS` (values to write, always with the apply flag `4112,1=1`) and
+  `SERVER_INFO`. The cloud repeats a `ZAPIS` on every poll until the
+  report shows the new value; there is no other acknowledgement.
+- **Writes confirmed by read-back** (phase 1): boiler target `8195`, on/off
+  `8197`, heating program `8292`, buffer targets `8468` / `8469`, room
+  comfort `8242`, `8264`, the weekly timers `8486..8510` (all 7 days in one
+  `ZAPIS`) and air correction `8819` (sent by the local server, including
+  negative values). These are marked `tested` in `controller.py`.
+- **Local server core** (phase 2 and 3): `MODE=proxy|hybrid|local`, register
+  state, the safe write queue, clock sync, alarm slot tracking, cloud
+  mirror, local fallback and a local reply when the cloud is too slow
+  (`CLOUD_FALLBACK_SECONDS`). See [operating-modes.md](operating-modes.md).
+- **History**: register changes, every write and every alarm in
+  `history.sqlite3`; fuel and burner statistics and pellet batches on top.
+- **Home Assistant via MQTT discovery** (phase 4): sensors, alarm text,
+  fuel and burner statistics, and with `MQTT_WRITES=1` controls for the
+  tested settings and the weekly timer. See [home-assistant.md](home-assistant.md).
 
 Not done yet:
 
-- Writes so far only came from the cloud; the local server has not sent one
-  of its own yet. Only `8195` and `8197` are confirmed writable.
-- The controller still depends on the cloud for every reply.
-- Nothing is exposed to Home Assistant; the existing integration goes through
-  the cloud via EstymaApi.
+- A long run in `local` mode with the cloud switched off (phase 3 step 6).
+- Native Home Assistant integration (phase 5).
+- The open unknowns below.
 
 ## Target architecture
 
@@ -252,16 +244,16 @@ The existing HA integration uses EstymaApi against the cloud. Plan:
 
 | Unknown | Why it matters | How to find out |
 |---|---|---|
-| Write encoding for /10 values, enums, timers | setpoints beyond boiler target | phase 1 step 4 |
+| ~~Write encoding for /10 values, enums, timers~~ | done, see [registers.md](registers.md) | |
 | What happens without `4112,1=1` or with an out-of-range value | robustness of the local writer | only in hybrid mode, with care |
 | Meaning of `8196` codes and `8480` after switch-on | correct entity names | keep recording |
 | `POBIERZ_ODCZYT` | maybe a controller-initiated read request | watch during cloud UI actions |
 | `SERVER_INFO` (`REGISTER`, `DELAY`) | registration state, poll interval | vary `DELAY` in local/hybrid mode |
 | Unrequested registers (burner settings, DHW, circuits 2-4) | more entities | add candidate registers to `ODCZYT` and look for known values (needs go-ahead) |
 | Registers `16392`, `8471` never returned | unknown whether harmful | ignore for now |
-| Burner states 3, 4, 6, 8, 9 | enum completeness | keep recording |
-| Operation mode / heating program values | select options | change in cloud UI |
-| Timer bitmask encoding and weekday order | timer support | change one hour of Monday |
+| Burner states 3, 4, 9 (6 = burn-out, 8 = sustain seen) | enum completeness | keep recording |
+| Operation mode values (heating program `8292` done: 0 off, 1 eco, 3 comfort) | select options | change in cloud UI |
+| ~~Timer bitmask encoding and weekday order~~ | done: bit i = hour i, `8486` Monday ... `8510` Sunday | |
 | Alarm codes besides 2, 139, 140, 201, 203 | alarm texts | collect over time, vendor manual |
 | Alarm time offset (~45 min) | correct timestamps | compare controller clock after sync |
 | Behaviour when the server is unreachable for long | safety of local mode | stop local server briefly, watch the controller |
