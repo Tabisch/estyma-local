@@ -2,37 +2,11 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estyma app settings</title>
+<!--#common.css-->
 <style>
-:root {
-  color-scheme: light;
-  --bg: #f6f6f4; --surface: #fcfcfb; --border: #e3e2de;
-  --text: #0b0b0b; --text-2: #52514e; --muted: #7d7c77;
-  --accent: #2a78d6;
-  --good: #1a7f37; --warn: #b26b00; --bad: #c62828;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #111110; --surface: #1a1a19; --border: #2e2e2c;
-    --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e88;
-    --accent: #3987e5;
-    --good: #4cc26a; --warn: #e0a030; --bad: #ef6b6b;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
 main { max-width: 60rem; margin: 0 auto; padding: 1rem 16px 3rem; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
-h1 { font-size: 1.35rem; margin: .2rem 0; }
 .sub-row { justify-content: flex-start; gap: .5rem; margin-top: .7rem; padding-top: .7rem; border-top: 1px solid var(--border); }
 h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
-nav { display: flex; flex-wrap: wrap; row-gap: .25rem; }
-nav a { color: var(--accent); text-decoration: none; margin-right: 1rem; white-space: nowrap; }
-nav a.on { color: var(--text); font-weight: 600; }
-.range { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; vertical-align: middle; margin-left: auto; }
-.range button { background: var(--surface); color: var(--text-2); border: 0; padding: .3rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
-.range button + button { border-left: 1px solid var(--border); }
-.range button.on { background: var(--accent); color: #fff; }
 .intro { color: var(--text-2); font-size: .9rem; margin: .6rem 0 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .8rem .9rem; }
 .row { display: flex; gap: .6rem 1rem; align-items: center; flex-wrap: wrap; justify-content: space-between; }
@@ -47,7 +21,6 @@ nav a.on { color: var(--text); font-weight: 600; }
 .note { font-size: .82rem; color: var(--text-2); margin-top: .5rem; }
 .note.err { color: var(--bad); }
 .note:empty { display: none; }
-.muted { color: var(--muted); font-size: .85rem; }
 .days { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: var(--text-2); }
 .days input { width: 5.5rem; font: inherit; padding: .28rem .45rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); }
 .controls { display: inline-flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
@@ -55,8 +28,7 @@ code { font-size: .85em; }
 </style></head><body><main>
 <header>
   <h1 data-i18n="title">Settings</h1>
-  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.heating">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a class="on" href="/settings" data-i18n="nav.app">Settings</a></nav>
-  <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
+  <!--#nav-->
 </header>
 <p class="intro" data-i18n="intro">Settings of this app. The heating controller's own settings are on the "Heating settings" page.</p>
 
@@ -101,12 +73,12 @@ code { font-size: .85em; }
 </div>
 <p class="muted"><span data-i18n="rl.about">The history of all register values is kept in history.sqlite3 either way (only the values that changed, about 0.5 MB a day); the monitor refills its charts from it after a restart. Raw logs take about 0.6 MB a day.</span> <span data-i18n="lr.about">Old logs are checked right after a change and then every hour. This applies to exchanges-*, cloud-* and writes-*.jsonl (and .jsonl.gz); state.json, registers.json and history.sqlite3 are never deleted.</span></p>
 </main>
+<!--#common.js-->
 <script>
 "use strict";
-const I18N = {
+const I18N = withNav({
   en: {
-    "title": "Settings", "nav.monitor": "Monitor", "nav.heating": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings",
-    "loading": "Loading…", "unreachable": "Not reachable ({e})",
+    "title": "Settings", "loading": "Loading…", "unreachable": "Not reachable ({e})",
     "intro": "Settings of this app. The heating controller's own settings are on the \"Heating settings\" page.",
     "cl.name": "Poll the Estyma cloud", "cl.sub": "Reads the values the cloud shows, to compare them with the local ones.",
     "cl.about": "Polls the Estyma cloud with the account from the container environment (ESTYMA_EMAIL / ESTYMA_PASSWORD) and writes cloud-*.jsonl next to the other logs. The credentials never pass through this page. The latest cloud values are shown on the monitor page while this is on.",
@@ -141,8 +113,7 @@ const I18N = {
     "ago.s": "{n} s ago", "ago.min": "{n} min ago", "ago.h": "{n} h ago", "ago.d": "{n} d ago",
   },
   de: {
-    "title": "Einstellungen", "nav.monitor": "Monitor", "nav.heating": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen",
-    "loading": "Lädt…", "unreachable": "Nicht erreichbar ({e})",
+    "title": "Einstellungen", "loading": "Lädt…", "unreachable": "Nicht erreichbar ({e})",
     "intro": "Einstellungen dieser App. Die Einstellungen des Heizungsreglers selbst stehen auf der Seite \"Heizungseinstellungen\".",
     "cl.name": "Estyma-Cloud abfragen", "cl.sub": "Liest die Werte, die die Cloud anzeigt, um sie mit den lokalen zu vergleichen.",
     "cl.about": "Fragt die Estyma-Cloud mit dem Konto aus der Container-Umgebung ab (ESTYMA_EMAIL / ESTYMA_PASSWORD) und schreibt cloud-*.jsonl neben die anderen Logs. Die Zugangsdaten laufen nie über diese Seite. Solange dies an ist, zeigt die Monitor-Seite die letzten Cloud-Werte.",
@@ -176,7 +147,7 @@ const I18N = {
     "rl.unavailable": "Nicht verfügbar (siehe Container-Log).",
     "ago.s": "vor {n} s", "ago.min": "vor {n} min", "ago.h": "vor {n} h", "ago.d": "vor {n} T",
   },
-};
+});
 // Server messages (cloud_monitor.py / web.py) -> German.
 const SERVER_MSG = {
   de: [
@@ -197,9 +168,7 @@ const SERVER_MSG = {
   ],
 };
 
-let lang = "";
-try { lang = localStorage.getItem("estyma-lang") || ""; } catch (e) {}
-if (!I18N[lang]) lang = (navigator.languages || [navigator.language || "en"]).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => I18N[l]) || "en";
+let lang = initialLang(I18N);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const T = (key, vars) => {
@@ -438,7 +407,7 @@ function applyLang() {
 $("lang").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.dataset.l === lang) return;
   lang = b.dataset.l;
-  try { localStorage.setItem("estyma-lang", lang); } catch (err) {}
+  saveLang(lang);
   applyLang();
 });
 applyLang();

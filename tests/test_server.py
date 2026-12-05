@@ -152,6 +152,27 @@ class ServerTest(unittest.TestCase):
         _, text = self.poll(report())
         self.assertIn("8712,1;", text)
 
+    def test_pages_share_nav_and_theme(self):
+        from estyma_local import layout
+        self.start("hybrid")
+        self.poll(report())
+        served = 0
+        for path, key, _ in layout.NAV:
+            code, page = self.ui("GET", path)
+            if code == 404:   # part not started in this test (e.g. no event store)
+                continue
+            self.assertEqual(code, 200, path)
+            served += 1
+            self.assertNotIn("<!--#", page, path)          # every marker filled in
+            if path != "/":   # "/" is the logs list when the monitor is off
+                self.assertIn(f'class="on" href="{path}"', page)
+            self.assertEqual(page.count("<nav>"), 1, path)
+            self.assertIn("function withNav", page, path)
+            self.assertIn("--accent:", page, path)
+            for other, _, _ in layout.NAV:
+                self.assertIn(f'href="{other}" data-i18n=', page, (path, other))
+        self.assertGreaterEqual(served, 4)
+
     def test_settings_page_and_untested_write(self):
         self.start("hybrid", untested=True)
         self.poll(report(r8712_1=10))

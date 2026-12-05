@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estyma logs</title>
+<!--#common.css-->
+<style>
+main { max-width: 60rem; margin: 0 auto; padding: 1rem 16px 3rem; }
+.intro { color: var(--text-2); font-size: .9rem; margin: .6rem 0 0; }
+.tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0 .6rem; }
+.wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+th, td { text-align: left; padding: .4rem .7rem; border-bottom: 1px solid var(--border); font-size: .9rem; }
+th { color: var(--text-2); font-weight: 600; white-space: nowrap; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td a { color: var(--accent); text-decoration: none; word-break: break-all; }
+a.button, button { display: inline-block; padding: .35rem .8rem; background: var(--accent); color: #fff; border: 1px solid var(--accent); border-radius: 6px; text-decoration: none; font: inherit; font-size: .9rem; cursor: pointer; }
+button.del { background: none; color: var(--bad); border-color: currentColor; padding: .1rem .55rem; font-size: .85rem; }
+button.delall { background: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+#msg { color: var(--bad); min-height: 1.2em; }
+</style></head><body><main>
+<header>
+  <h1 data-i18n="title">Logs</h1>
+  <!--#nav-->
+</header>
+<p class="intro"><span data-i18n="files" data-n="@@count@@">@@count@@ files</span>, @@total@@ <span data-i18n="in">in</span> <code>@@logdir@@</code></p>
+<div class="tools">@@zip_link@@@@delall@@</div>
+<p id="msg" class="muted">@@delnote@@</p>
+<div class="wrap"><table><thead><tr><th data-i18n="file">File</th><th data-i18n="size">Size</th><th data-i18n="modified">Modified</th><th></th></tr></thead>
+<tbody>@@rows@@</tbody></table></div>
+</main>
+<!--#common.js-->
+<script>
+const I18N = withNav({
+  en: { "title": "Logs", "files": "{n} files", "in": "in", "file": "File", "size": "Size", "modified": "Modified",
+        "nologs": "No logs yet.", "zip": "Download all (zip)", "del": "Delete", "delall": "Delete all logs",
+        "needauth": "Log in as the admin to delete files.",
+        "ask.one": "Delete {n} for good?", "ask.all": "Delete all {n} log files for good?" },
+  de: { "title": "Logs", "files": "{n} Dateien", "in": "in", "file": "Datei", "size": "Größe", "modified": "Geändert",
+        "nologs": "Noch keine Logs.", "zip": "Alle herunterladen (zip)", "del": "Löschen", "delall": "Alle Logs löschen",
+        "needauth": "Zum Löschen als Admin anmelden.",
+        "ask.one": "{n} endgültig löschen?", "ask.all": "Alle {n} Logdateien endgültig löschen?" },
+});
+let lang = initialLang(I18N);
+const $ = (id) => document.getElementById(id);
+const T = (key, n) => (I18N[lang][key] ?? I18N.en[key] ?? key).replace("{n}", n ?? "");
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = T(el.dataset.i18n, el.dataset.n); });
+  for (const b of $("lang").children) b.classList.toggle("on", b.dataset.l === lang);
+}
+
+// Delete buttons: POST JSON (needs the admin login).
+function ask(names) {
+  if (!confirm(names.length === 1 ? T("ask.one", names[0]) : T("ask.all", names.length))) return;
+  fetch("/api/delete-logs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ names }) })
+    .then((r) => r.json())
+    .then((j) => { if (j.ok) location.reload(); else $("msg").textContent = j.message; })
+    .catch((e) => { $("msg").textContent = String(e); });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-del], button.delall");
+  if (!b) return;
+  if (b.dataset.del) return ask([b.dataset.del]);
+  ask(Array.from(document.querySelectorAll("button[data-del]"), (x) => x.dataset.del));
+});
+$("lang").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || b.dataset.l === lang) return;
+  lang = b.dataset.l;
+  saveLang(lang);
+  applyLang();
+});
+applyLang();
+</script>
+</body></html>

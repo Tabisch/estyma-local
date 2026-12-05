@@ -2,36 +2,14 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estyma pellet batches</title>
+<!--#common.css-->
 <style>
-:root {
-  color-scheme: light;
-  --bg: #f6f6f4; --surface: #fcfcfb; --border: #e3e2de;
-  --text: #0b0b0b; --text-2: #52514e; --muted: #7d7c77;
-  --accent: #2a78d6; --hl: #e8f1fc; --chg: #fff3d6;
-  --good: #1a7f37; --warn: #b26b00; --bad: #c62828;
-}
+:root { --hl: #e8f1fc; --chg: #fff3d6; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #111110; --surface: #1a1a19; --border: #2e2e2c;
-    --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e88;
-    --accent: #3987e5; --hl: #182638; --chg: #3a2e12;
-    --good: #4cc26a; --warn: #e0a030; --bad: #ef6b6b;
-  }
+  :root:not([data-theme="light"]) { --hl: #182638; --chg: #3a2e12; }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
 main { max-width: 60rem; margin: 0 auto; padding: 1rem 16px 3rem; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
-h1 { font-size: 1.35rem; margin: .2rem 0; }
 h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; }
-nav { display: flex; flex-wrap: wrap; row-gap: .25rem; }
-nav a { color: var(--accent); text-decoration: none; margin-right: 1rem; white-space: nowrap; }
-nav a.on { color: var(--text); font-weight: 600; }
-.range { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; vertical-align: middle; margin-left: auto; }
-.range button { background: var(--surface); color: var(--text-2); border: 0; padding: .3rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
-.range button + button { border-left: 1px solid var(--border); }
-.range button.on { background: var(--accent); color: #fff; }
 .intro { color: var(--text-2); font-size: .9rem; margin: .6rem 0 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .8rem .9rem; }
 .card + .card { margin-top: .6rem; }
@@ -49,7 +27,6 @@ textarea { resize: vertical; min-height: 4.2rem; }
 .note.err { color: var(--bad); }
 .note.ok { color: var(--good); }
 .note:empty { display: none; }
-.muted { color: var(--muted); font-size: .85rem; }
 .filter { font-size: .85rem; font-weight: 400; display: flex; gap: .4rem; align-items: center; color: var(--text-2); }
 .filter select { width: auto; font-size: .85rem; padding: .2rem .4rem; }
 .snap-head { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: baseline; }
@@ -76,8 +53,7 @@ tr.grp td { font-weight: 600; color: var(--text-2); background: var(--bg); }
 </style></head><body><main>
 <header>
   <h1 data-i18n="title">Pellet batches</h1>
-  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a class="on" href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
-  <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
+  <!--#nav-->
 </header>
 <p class="intro" data-i18n="intro">Keep a log of the heating settings you used with each pellet batch. Saving stores the values shown on "Heating settings" right now, with the supplier, a date and your comment. Nothing is written to the boiler.</p>
 
@@ -103,11 +79,12 @@ tr.grp td { font-weight: 600; color: var(--text-2); background: var(--bg); }
 <div id="list"><p class="muted" data-i18n="loading">Loading…</p></div>
 <p class="muted" data-i18n="footer">Kept in settings-snapshots.json in the log volume; the automatic log deletion and the Logs page's delete buttons leave it alone. Highlighted values differ from the batch saved before, or from the boiler's current value.</p>
 </main>
+<!--#common.js-->
 <script>
 "use strict";
-const I18N = {
+const I18N = withNav({
   en: {
-    "title": "Pellet batches", "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
+    "title": "Pellet batches", "loading": "Loading…",
     "intro": "Keep a log of the heating settings you used with each pellet batch. Saving stores the values shown on \"Heating settings\" right now, with the supplier, a date and your comment. Nothing is written to the boiler.",
     "h.save": "Save current settings", "f.supplier": "Supplier", "f.date": "Date", "f.comment": "Comment", "f.comment.ph": "e.g. 6 mm, a bit more ash, lowered feeder time",
     "f.price": "Price per tonne", "f.price.ph": "optional", "price": "{p}/t", "price.hint": "Used for the fuel cost on the monitor's fuel statistics from this date on. Leave empty for a later save of the same batch: the price before stays in effect.",
@@ -125,7 +102,7 @@ const I18N = {
     "ago.s": "{n} s ago", "ago.min": "{n} min ago", "ago.h": "{n} h ago", "ago.d": "{n} d ago",
   },
   de: {
-    "title": "Pelletchargen", "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
+    "title": "Pelletchargen", "loading": "Lädt…",
     "intro": "Ein Protokoll der Heizungseinstellungen für jede Pelletcharge. Speichern übernimmt die Werte, die \"Heizungseinstellungen\" gerade zeigt, zusammen mit Lieferant, Datum und Kommentar. Am Kessel wird nichts geändert.",
     "h.save": "Aktuelle Einstellungen speichern", "f.supplier": "Lieferant", "f.date": "Datum", "f.comment": "Kommentar", "f.comment.ph": "z. B. 6 mm, etwas mehr Asche, Förderzeit verringert",
     "f.price": "Preis pro Tonne", "f.price.ph": "optional", "price": "{p}/t", "price.hint": "Ab diesem Datum für die Brennstoffkosten in der Verbrauchsstatistik des Monitors verwendet. Bei einer späteren Speicherung derselben Charge leer lassen: der vorherige Preis gilt weiter.",
@@ -142,7 +119,7 @@ const I18N = {
     "on": "an", "off": "aus",
     "ago.s": "vor {n} s", "ago.min": "vor {n} min", "ago.h": "vor {n} h", "ago.d": "vor {n} T",
   },
-};
+});
 const SERVER_MSG = {
   de: [
     [/^read-only login: (.+) needs the admin login$/, "Nur-Lesen-Anmeldung: dafür ist die Admin-Anmeldung nötig"],
@@ -158,9 +135,7 @@ const SERVER_MSG = {
   ],
 };
 
-let lang = "";
-try { lang = localStorage.getItem("estyma-lang") || ""; } catch (e) {}
-if (!I18N[lang]) lang = (navigator.languages || [navigator.language || "en"]).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => I18N[l]) || "en";
+let lang = initialLang(I18N);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const T = (key, vars) => {
@@ -338,7 +313,7 @@ function applyLang() {
 $("lang").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.dataset.l === lang) return;
   lang = b.dataset.l;
-  try { localStorage.setItem("estyma-lang", lang); } catch (err) {}
+  saveLang(lang);
   applyLang();
 });
 $("date").value = today();
