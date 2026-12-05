@@ -12,6 +12,7 @@ installable (`pip install .`, extras `mqtt` and `cloud`).
 |---|---|
 | `estyma_local/app.py` | Entry point: reads the configuration, builds and starts all parts |
 | `estyma_local/config.py` | **Every environment variable** with default and description |
+| `estyma_local/jsonfile.py` | Reading and atomic writing of the small JSON state files in `LOG_DIR` |
 | `estyma_local/server.py` | The HTTP server the controller talks to (proxy / hybrid / local) and the exchange log |
 | `estyma_local/protocol.py` | Parsing and building the controller's messages (`ZAPISZ_ODCZYT`, `ZAPIS`, `ODCZYT`) |
 | `estyma_local/controller.py` | Controller state, settings (`WRITABLE`) and the safe write queue |
@@ -53,11 +54,13 @@ same default.
 
 ```sh
 python3 -m unittest discover -s tests     # from the repository root
+python3 -m pyflakes estyma_local tests    # lint, as in CI (pip install pyflakes)
 ```
 
 The tests use synthetic messages in the recorded layout (no real device
 data) and run the proxy against a fake cloud. The MQTT test also connects to a
-real broker when `mosquitto` is installed (otherwise that part is skipped).
+real broker when `mosquitto` is installed (otherwise that part is skipped);
+the MQTT control tests are skipped without `paho-mqtt` (`pip install -r requirements.txt`).
 
 
 ## Image build
@@ -81,8 +84,10 @@ It builds when:
 - it is started by hand: *Actions → Tests and Docker image → Run workflow*.
 
 Before every build, and on every push to `main`, tag and pull request, the
-workflow runs the unit tests (see [Tests](#tests)). The image is only built and pushed
-when they pass. Pull requests only run the tests and never push an image.
+workflow runs a lint check (`pyflakes`: unused imports, undefined names) and the
+unit tests (see [Tests](#tests)). The image is only built and pushed
+when they pass. Pull requests also build the image, to catch Dockerfile
+errors, but never push it.
 
 | Repository variable | Default | Meaning |
 |---------------------|---------|---------|

@@ -21,10 +21,11 @@ Before the first change, CLOUD_FALLBACK_SECONDS (default 12) decides;
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
+
+from .jsonfile import read_json, write_json
 
 MIN_SECONDS = 1
 MAX_SECONDS = 60
@@ -55,8 +56,7 @@ class CloudFallback:
 
     def _load(self, initial: int) -> int:
         try:
-            with open(self.state_path, encoding="utf-8") as fh:
-                return _check(json.load(fh).get("seconds"))
+            return _check(read_json(self.state_path).get("seconds"))
         except (OSError, ValueError, TypeError, AttributeError):
             pass
         try:
@@ -67,11 +67,7 @@ class CloudFallback:
             return DEFAULT_SECONDS
 
     def _save(self) -> None:
-        os.makedirs(self.log_dir, exist_ok=True)
-        tmp = self.state_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"seconds": self.seconds, "changed": time.time()}, fh)
-        os.replace(tmp, self.state_path)
+        write_json(self.state_path, {"seconds": self.seconds, "changed": time.time()})
 
     def status(self) -> dict:
         with self._lock:

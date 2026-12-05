@@ -18,7 +18,6 @@ The web UI (web.py) serves the page (registers.html) and ``/api/registers``.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
@@ -26,6 +25,7 @@ import time
 # What is known about each register (labels, decoding, ranges, value names)
 # lives in catalog.py; these names stay importable from here.
 from .catalog import CATALOG, RANGES, UNKNOWN, VALUES  # noqa: F401
+from .jsonfile import read_json, write_json
 from . import decode as D
 
 
@@ -106,8 +106,7 @@ class RegisterTable:
         if not self.path:
             return
         try:
-            with open(self.path, encoding="utf-8") as fh:
-                data = json.load(fh)
+            data = read_json(self.path)
             for e in data.get("registers", []):
                 key = (int(e.pop("reg")), int(e.pop("idx")))
                 self.entries[key] = e
@@ -124,11 +123,8 @@ class RegisterTable:
             rows = [dict(e, reg=r, idx=i) for (r, i), e in sorted(self.entries.items())]
             self._dirty = self._new = False
             self._saved = time.time()
-        tmp = self.path + ".tmp"
         try:
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump({"version": 1, "registers": rows}, fh, separators=(",", ":"))
-            os.replace(tmp, self.path)
+            write_json(self.path, {"version": 1, "registers": rows}, separators=(",", ":"))
         except OSError:
             pass
 

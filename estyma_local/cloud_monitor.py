@@ -26,6 +26,7 @@ import os
 import threading
 import time
 
+from .jsonfile import read_json, write_json
 from . import cloud_recorder as CR
 
 # Wrapper fields shown on the monitor page (the wrapper's English names, see
@@ -80,16 +81,12 @@ class CloudMonitor:
 
     def _load_enabled(self, default: bool) -> bool:
         try:
-            with open(self.state_path, encoding="utf-8") as fh:
-                return bool(json.load(fh).get("enabled"))
+            return bool(read_json(self.state_path).get("enabled"))
         except (OSError, ValueError, AttributeError):
             return default
 
     def _save_enabled(self) -> None:
-        tmp = self.state_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"enabled": self.enabled, "changed": time.time()}, fh)
-        os.replace(tmp, self.state_path)
+        write_json(self.state_path, {"enabled": self.enabled, "changed": time.time()})
 
     def _set(self, state: str | None = None, **kw) -> None:
         with self._lock:

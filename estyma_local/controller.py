@@ -41,6 +41,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from .jsonfile import read_json, write_json
 from . import protocol as P
 from . import catalog as Cat
 from . import decode as D
@@ -419,8 +420,7 @@ class Controller:
 
     def _load_state(self) -> None:
         try:
-            with open(self.state_file, encoding="utf-8") as fh:
-                st = json.load(fh)
+            st = read_json(self.state_file)
         except (OSError, ValueError):
             return
         for k, (ts, raw) in (st.get("registers") or {}).items():
@@ -447,12 +447,8 @@ class Controller:
                 "base_read_list": [list(x) for x in self.base_read_list],
                 "registers": {f"{r},{i}": [ts, raw] for (r, i), (ts, raw) in self.registers.items()},
             }
-        tmp = self.state_file + ".tmp"
         try:
-            os.makedirs(os.path.dirname(os.path.abspath(self.state_file)), exist_ok=True)
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(st, fh)
-            os.replace(tmp, self.state_file)
+            write_json(self.state_file, st)
         except OSError as exc:
             print(f"state save failed: {exc}", flush=True)
 
