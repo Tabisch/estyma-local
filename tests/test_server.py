@@ -134,24 +134,6 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(code, 409)
         self.assertIn("between", res["message"])
 
-    def test_hybrid_reads_settings(self):
-        self.start("hybrid", read_settings=True)
-        _, text = self.poll(report())
-        rl = P.parse_read_list(text)
-        base = P.parse_read_list(cloud_reply())
-        self.assertEqual(rl[:len(base)], base)
-        self.assertIn((8712, 1), rl[len(base):])
-        self.assertIn(f"ODCZYT&{len(rl)};", text)
-        _, snap = self.ui("GET", "/api/settings")
-        self.assertIsNotNone(snap["settings"]["sent"])
-        self.poll(report(**{f"r{r}_{i}": 0x100 for r, i in rl[len(base):]}))
-        _, text = self.poll(report())
-        self.assertEqual(text, cloud_reply())  # read done: reply untouched again
-        code, res = self.ui("POST", "/api/read-settings", {})
-        self.assertEqual(code, 200, res)
-        _, text = self.poll(report())
-        self.assertIn("8712,1;", text)
-
     def raw_request(self, head: bytes, body: bytes = b"") -> bytes:
         import socket
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
@@ -173,6 +155,24 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(bad_len.startswith(b"HTTP/1.1 400"), bad_len[:60])
         code, _ = self.poll(report())   # normal reports still work
         self.assertEqual(code, 200)
+
+    def test_hybrid_reads_settings(self):
+        self.start("hybrid", read_settings=True)
+        _, text = self.poll(report())
+        rl = P.parse_read_list(text)
+        base = P.parse_read_list(cloud_reply())
+        self.assertEqual(rl[:len(base)], base)
+        self.assertIn((8712, 1), rl[len(base):])
+        self.assertIn(f"ODCZYT&{len(rl)};", text)
+        _, snap = self.ui("GET", "/api/settings")
+        self.assertIsNotNone(snap["settings"]["sent"])
+        self.poll(report(**{f"r{r}_{i}": 0x100 for r, i in rl[len(base):]}))
+        _, text = self.poll(report())
+        self.assertEqual(text, cloud_reply())  # read done: reply untouched again
+        code, res = self.ui("POST", "/api/read-settings", {})
+        self.assertEqual(code, 200, res)
+        _, text = self.poll(report())
+        self.assertIn("8712,1;", text)
 
     def test_settings_page_and_untested_write(self):
         self.start("hybrid", untested=True)
