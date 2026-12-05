@@ -152,6 +152,28 @@ class ServerTest(unittest.TestCase):
         _, text = self.poll(report())
         self.assertIn("8712,1;", text)
 
+    def raw_request(self, head: bytes, body: bytes = b"") -> bytes:
+        import socket
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+            sock.sendall(head + body)
+            data = b""
+            while chunk := sock.recv(4096):
+                data += chunk
+        return data
+
+    def test_bad_request_bodies_refused(self):
+        self.start("proxy")
+        bad_chunk = self.raw_request(b"POST /device/connect HTTP/1.1\r\nHost: x\r\n"
+                                     b"Transfer-Encoding: chunked\r\n\r\n", b"zz\r\nabc\r\n0\r\n\r\n")
+        self.assertTrue(bad_chunk.startswith(b"HTTP/1.1 400"), bad_chunk[:60])
+        too_big = self.raw_request(b"POST /device/connect HTTP/1.1\r\nHost: x\r\n"
+                                   b"Content-Length: %d\r\n\r\n" % (E.MAX_BODY + 1))
+        self.assertTrue(too_big.startswith(b"HTTP/1.1 400"), too_big[:60])
+        bad_len = self.raw_request(b"POST /device/connect HTTP/1.1\r\nHost: x\r\nContent-Length: x\r\n\r\n")
+        self.assertTrue(bad_len.startswith(b"HTTP/1.1 400"), bad_len[:60])
+        code, _ = self.poll(report())   # normal reports still work
+        self.assertEqual(code, 200)
+
     def test_settings_page_and_untested_write(self):
         self.start("hybrid", untested=True)
         self.poll(report(r8712_1=10))

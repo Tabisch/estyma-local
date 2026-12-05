@@ -15,10 +15,11 @@ Before the first change, LOG_RETENTION_DAYS (default 0 = off) decides.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
+
+from .jsonfile import read_json, write_json
 
 MIN_DAYS = 1
 MAX_DAYS = 3650
@@ -50,8 +51,7 @@ class LogRetention:
 
     def _load(self, initial: int) -> tuple[bool, int]:
         try:
-            with open(self.state_path, encoding="utf-8") as fh:
-                st = json.load(fh)
+            st = read_json(self.state_path)
             return bool(st.get("enabled")), _clamp(int(st.get("days") or DEFAULT_DAYS))
         except (OSError, ValueError, TypeError, AttributeError):
             pass
@@ -60,11 +60,7 @@ class LogRetention:
         return False, DEFAULT_DAYS
 
     def _save(self) -> None:
-        os.makedirs(self.log_dir, exist_ok=True)
-        tmp = self.state_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"enabled": self.enabled, "days": self.days, "changed": time.time()}, fh)
-        os.replace(tmp, self.state_path)
+        write_json(self.state_path, {"enabled": self.enabled, "days": self.days, "changed": time.time()})
 
     def status(self) -> dict:
         with self._lock:

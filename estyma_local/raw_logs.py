@@ -26,6 +26,8 @@ import threading
 import time
 import zlib
 
+from .jsonfile import read_json, write_json
+
 STATE_FILE = "raw-logs.json"
 
 
@@ -42,17 +44,12 @@ class RawLogSetting:
 
     def _load(self, initial: bool) -> bool:
         try:
-            with open(self.state_path, encoding="utf-8") as fh:
-                return bool(json.load(fh)["enabled"])
+            return bool(read_json(self.state_path)["enabled"])
         except (OSError, ValueError, TypeError, KeyError):
             return initial
 
     def _save(self) -> None:
-        os.makedirs(self.log_dir, exist_ok=True)
-        tmp = self.state_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"enabled": self.enabled, "changed": time.time()}, fh)
-        os.replace(tmp, self.state_path)
+        write_json(self.state_path, {"enabled": self.enabled, "changed": time.time()})
 
     def status(self) -> dict:
         files = sorted(glob.glob(os.path.join(self.log_dir, "exchanges-*.jsonl*")))

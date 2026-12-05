@@ -27,12 +27,13 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import json
 import os
 import secrets
 import threading
 import time
 from dataclasses import dataclass
+
+from .jsonfile import read_json, write_json
 
 ADMIN, VIEWER = "admin", "viewer"
 COOKIE = "estyma_session"
@@ -213,8 +214,7 @@ class Auth:
         if not path:
             return
         try:
-            with open(path, encoding="utf-8") as fh:
-                data = json.load(fh)
+            data = read_json(path)
         except (OSError, ValueError):
             return
         if isinstance(data, dict):
@@ -229,12 +229,8 @@ class Auth:
             return
         with self._lock:
             data = dict(self._sessions)
-        tmp = path + ".tmp"
         try:
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
-            os.replace(tmp, path)
+            write_json(path, data, private=True)
         except OSError as exc:
             print(f"web UI: saving sessions failed: {exc}", flush=True)
 

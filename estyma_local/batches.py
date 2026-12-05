@@ -20,7 +20,6 @@ batch in effect on each day for the cost of the fuel burnt, see
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
@@ -28,6 +27,7 @@ import uuid
 from datetime import date
 
 from .controller import WRITABLE
+from .jsonfile import read_json, write_json
 
 FILE_NAME = "settings-snapshots.json"
 MAX_SNAPSHOTS = 2000
@@ -119,8 +119,7 @@ class SnapshotStore:
 
     def _load(self) -> list[dict]:
         try:
-            with open(self.path, encoding="utf-8") as fh:
-                data = json.load(fh)
+            data = read_json(self.path)
         except FileNotFoundError:
             return []
         except (OSError, ValueError) as exc:
@@ -136,11 +135,7 @@ class SnapshotStore:
         return [s for s in items if isinstance(s, dict) and "id" in s] if isinstance(items, list) else []
 
     def _save(self) -> None:
-        tmp = self.path + ".tmp"
-        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "snapshots": self._items}, fh, ensure_ascii=False, indent=1)
-        os.replace(tmp, self.path)
+        write_json(self.path, {"version": 1, "snapshots": self._items}, ensure_ascii=False, indent=1)
 
     # -- API ----------------------------------------------------------------
 

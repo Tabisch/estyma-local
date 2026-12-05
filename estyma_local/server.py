@@ -141,6 +141,14 @@ def iso(ts: float) -> str:
 # Proxy handler
 # --------------------------------------------------------------------------
 
+# Largest request body accepted from the controller (it sends about 4 KB).
+MAX_BODY = 1024 * 1024
+
+
+class BadRequest(ValueError):
+    """A request the server cannot read (bad framing or too large)."""
+
+
 class ProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "estyma-proxy"
@@ -167,29 +175,60 @@ class ProxyHandler(BaseHTTPRequestHandler):
     # -- request body -------------------------------------------------------
 
     def read_request_body(self) -> bytes:
+        """The request body; ``BadRequest`` if it is malformed or larger than
+        ``MAX_BODY`` (the controller sends about 4 KB)."""
         te = (self.headers.get("Transfer-Encoding") or "").lower()
         if "chunked" in te:
-            chunks = []
+            chunks, total = [], 0
             while True:
-                size_line = self.rfile.readline()
-                size = int(size_line.split(b";")[0].strip() or b"0", 16)
+                size_line = self.rfile.readline(1024)
+                try:
+                    size = int(size_line.split(b";")[0].strip() or b"0", 16)
+                except ValueError:
+                    raise BadRequest("bad chunk size") from None
+                if size < 0:
+                    raise BadRequest("bad chunk size")
                 if size == 0:
                     # Consume trailers up to the blank line.
-                    while self.rfile.readline() not in (b"\r\n", b"\n", b""):
+                    while self.rfile.readline(1024) not in (b"\r\n", b"\n", b""):
                         pass
                     break
+                total += size
+                if total > MAX_BODY:
+                    raise BadRequest("request body too large")
                 chunks.append(self.rfile.read(size))
-                self.rfile.readline()  # CRLF after chunk
+                self.rfile.readline(1024)  # CRLF after chunk
             return b"".join(chunks)
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise BadRequest("bad Content-Length") from None
+        if length > MAX_BODY:
+            raise BadRequest("request body too large")
         return self.rfile.read(length) if length > 0 else b""
+
+    def refuse(self, reason: str) -> None:
+        """Answer 400 and close the connection (the rest of the body is unread)."""
+        print(f"{iso(time.time())} {self.command} {self.path} -> 400 {reason} "
+              f"from {self.client_address[0]}", flush=True)
+        msg = f"bad request: {reason}\n".encode()
+        self.close_connection = True
+        self.send_response(400)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(msg)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(msg)
 
     # -- main ---------------------------------------------------------------
 
     def handle_any(self) -> None:
         exchange_id = uuid.uuid4().hex[:12]
         t_start = time.time()
-        req_body = self.read_request_body()
+        try:
+            req_body = self.read_request_body()
+        except BadRequest as exc:
+            return self.refuse(str(exc))
 
         # A device configured to use an explicit proxy sends absolute URLs.
         target = self.path
