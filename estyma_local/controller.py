@@ -7,7 +7,10 @@ heating controller:
   small JSON state file so restarts keep it),
 * the read list (``ODCZYT``) learned from the cloud, plus the alarm slot,
 * the queue of local writes (``ZAPIS``) with read-back confirmation, and the
-  audit log of every write (``writes-YYYY-MM-DD.jsonl`` next to the logs).
+  audit log of every write: local ones, the cloud's (seen in its replies) and
+  settings changed at the boiler itself. It goes to the ``writes`` table of
+  ``history.sqlite3`` (events.py); without that database to
+  ``writes-YYYY-MM-DD.jsonl`` next to the logs.
 
 Safety rules (see docs/home-assistant-roadmap.md, "Writes, setpoints and
 safety"):
@@ -279,6 +282,38 @@ WRITABLE = {w.key: w for w in _SETTINGS + _TIMERS}
 SETTINGS_READS = [k for w in _SETTINGS if not w.main
                   for k in [(w.reg, w.idx), *(w.limit_regs or ())]]
 _SETTINGS_VALUES = [(w.reg, w.idx) for w in _SETTINGS if not w.main]
+_BY_REG = {(w.reg, w.idx): w for w in WRITABLE.values()}
+# A cloud write the controller has not reported after this long is logged as
+# failed (the cloud gives up on its own; we only watch).
+CLOUD_WRITE_TIMEOUT = 600
+
+
+def _shown(w: "Writable | None", raw: int | None):
+    """Raw report value -> value in write units (as local writes log it)."""
+    if raw is None or w is None:
+        return raw
+    return w.readback(raw)
+
+
+def _recent_of(row: dict) -> dict:
+    """events.EventLog.writes() row -> the audit record shape of ``recent``."""
+    rec = {"time": datetime.fromtimestamp(row["t"], timezone.utc).isoformat(timespec="seconds")}
+    for k, v in row.items():
+        if k in ("id", "t", "reg", "idx") or v is None:
+            continue
+        rec[k] = v
+    if row.get("reg") is not None:
+        rec["register"] = f"{row['reg']},{row['idx']}"
+    return rec
+
+
+@dataclass
+class CloudWrite:
+    key: str
+    raw: int
+    old: int | None
+    first: float
+    polls: int = 1
 
 
 @dataclass
@@ -323,7 +358,7 @@ class Controller:
                  allow_untested_writes: bool = False, settings_read_interval: float = 3600,
                  write_timeout: float = 120, write_min_interval: float = 10,
                  clock_sync_interval: float = 6 * 3600, tz=None,
-                 state_file: str | None = None, clock=time.time) -> None:
+                 state_file: str | None = None, clock=time.time, events=None) -> None:
         if mode not in ("proxy", "hybrid", "local"):
             raise ValueError(f"unknown MODE {mode!r} (proxy, hybrid or local)")
         self.mode = mode
@@ -338,6 +373,7 @@ class Controller:
         self.tz = tz or timezone.utc
         self.state_file = state_file or os.path.join(log_dir, "state.json")
         self.clock = clock
+        self.events = events                 # events.EventLog, or None: writes-*.jsonl
         self._lock = threading.RLock()
 
         self.registers: dict = {}            # (reg, idx) -> (ts, raw)
@@ -358,7 +394,24 @@ class Controller:
         self.settings_read: float | None = None   # last report that carried them
         self._settings_tries = 0
         self._settings_attempt = self.clock()
+        # Cloud writes seen in its replies, until the controller reports them.
+        self.cloud_pending: dict = {}        # (reg, idx) -> CloudWrite
+        self._cloud_clock_logged = 0.0
+        # Settings changed without a write: last settled raw value per key,
+        # and a new value seen once (it counts when the next report agrees).
+        self._settled: dict = {}
+        self._candidate: dict = {}
         self._load_state()
+        for key, w in WRITABLE.items():
+            raw = self.raw(w.reg, w.idx)
+            if raw is not None and w.readback(raw) is not None:
+                self._settled[key] = raw
+        if events is not None:
+            try:
+                for rec in reversed(events.writes(limit=50)):
+                    self.recent.append(_recent_of(rec))
+            except Exception as exc:
+                print(f"write log unavailable: {type(exc).__name__}: {exc}", flush=True)
 
     # -- persistence --------------------------------------------------------
 
@@ -403,12 +456,14 @@ class Controller:
 
     # -- audit --------------------------------------------------------------
 
-    def _audit(self, event: str, key: str, value=None, **extra) -> None:
+    def _audit(self, event: str, key: str, value=None, *, reg: tuple | None = None, **extra) -> None:
         w = WRITABLE.get(key)
         now = self.clock()
         rec = {"time": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
                "event": event, "key": key, "mode": self.mode}
-        if w:
+        if reg is not None:
+            rec["register"] = f"{reg[0]},{reg[1]}"
+        elif w:
             rec["register"] = f"{w.reg},{w.idx}"
         if value is not None:
             rec["value"] = value
@@ -416,6 +471,12 @@ class Controller:
         self.recent.append(rec)
         del self.recent[:-50]
         print(f"write {event}: {key}={value} {extra if extra else ''}".rstrip(), flush=True)
+        if self.events is not None:
+            try:
+                self.events.record_write(now, rec)
+                return
+            except Exception as exc:  # fall back to the file rather than lose it
+                print(f"write log failed: {type(exc).__name__}: {exc}", flush=True)
         path = os.path.join(self.log_dir, f"writes-{datetime.now(timezone.utc):%Y-%m-%d}.jsonl")
         try:
             os.makedirs(self.log_dir, exist_ok=True)
@@ -491,6 +552,7 @@ class Controller:
                     if pw.batch and pw.old == pw.value:
                         pass   # unchanged timer day, sent along with the others
                     elif pw.sent:
+                        self._settle(key, WRITABLE[key].to_raw(pw.value))
                         self._audit("confirmed", key, pw.value, old=pw.old, source=pw.source,
                                     polls=pw.sent, seconds=round(now - pw.requested, 1))
                     else:
@@ -501,7 +563,54 @@ class Controller:
                     self._audit("failed", key, pw.value, old=pw.old, source=pw.source,
                                 polls=pw.sent, reported=cur,
                                 reason=f"no read-back within {self.write_timeout:g} s")
+            self._settle_cloud_writes(regs, now)
+            self._detect_changes(regs)
         self.save_state()
+
+    def _settle_cloud_writes(self, regs: dict, now: float) -> None:
+        """Confirm the cloud's writes the controller now reports."""
+        for rk, cw in list(self.cloud_pending.items()):
+            raw = regs.get(rk)
+            w = _BY_REG.get(rk)
+            if raw is not None and raw == cw.raw:
+                del self.cloud_pending[rk]
+                if w is not None:
+                    self._settle(w.key, raw)
+                self._audit("confirmed", cw.key, _shown(w, raw), reg=rk, old=_shown(w, cw.old),
+                            source="cloud", polls=cw.polls, seconds=round(now - cw.first, 1))
+            elif now - cw.first > max(self.write_timeout, CLOUD_WRITE_TIMEOUT):
+                del self.cloud_pending[rk]
+                self._audit("failed", cw.key, _shown(w, cw.raw), reg=rk, old=_shown(w, cw.old),
+                            source="cloud", polls=cw.polls, reported=_shown(w, raw),
+                            reason="the controller did not report the value")
+
+    def _settle(self, key: str, raw: int) -> None:
+        """A confirmed write: its value is the new settled one, not a change."""
+        self._settled[key] = raw
+        self._candidate.pop(key, None)
+
+    def _detect_changes(self, regs: dict) -> None:
+        """Log settings that changed without a write we know of (made at the
+        boiler's display). A new value counts once two reports agree."""
+        for key, w in WRITABLE.items():
+            rk = (w.reg, w.idx)
+            raw = regs.get(rk)
+            if raw is None or w.readback(raw) is None or D.is_glitch(w.reg, raw, w.idx):
+                continue
+            old = self._settled.get(key)
+            if old is None or raw == old:
+                self._settled[key] = raw
+                self._candidate.pop(key, None)
+                continue
+            if self._candidate.get(key) != raw:
+                self._candidate[key] = raw
+                continue
+            del self._candidate[key]
+            self._settled[key] = raw
+            if any(p.key == key for p in self.pending.values()) or rk in self.cloud_pending:
+                continue   # its write is still being confirmed
+            self._audit("changed", key, w.readback(raw), old=w.readback(old), source="controller",
+                        reason="changed without a write (at the boiler)")
 
     def observe_cloud_reply(self, reply: str) -> None:
         """Learn the read list and see the cloud's own writes (proxy/hybrid)."""
@@ -515,7 +624,9 @@ class Controller:
                     self.save_state(force=True)
                 elif len(base) >= 20:
                     self.read_list_source = "cloud"
-            for reg, idx, val in P.parse_writes(reply):
+            writes = P.parse_writes(reply)
+            self._log_cloud_writes(writes)
+            for reg, idx, val in writes:
                 for key, pw in list(self.pending.items()):
                     w = WRITABLE[key]
                     if (w.reg, w.idx) == (reg, idx) and key in self.pending:
@@ -526,6 +637,34 @@ class Controller:
                             self._audit("superseded", k, p.value, source=p.source,
                                         reason=f"cloud wrote {val} to the same register"
                                         if k == key else "cloud wrote the weekly timer")
+
+    def _log_cloud_writes(self, writes) -> None:
+        """Log each write of the cloud once (it repeats it on every poll until
+        the controller reports the value)."""
+        now = self.clock()
+        for reg, idx, val in writes:
+            rk = (reg, idx)
+            if rk == P.APPLY_FLAG:
+                continue
+            if rk == P.CLOCK_REG:
+                if now - self._cloud_clock_logged >= 600:
+                    self._cloud_clock_logged = now
+                    self._audit("sent", "clock", val, reg=rk, source="cloud")
+                continue
+            w = _BY_REG.get(rk)
+            cw = self.cloud_pending.get(rk)
+            if cw is not None and cw.raw == val:
+                cw.polls += 1
+                continue
+            cur = self.raw(reg, idx)
+            if cw is None and cur == val:
+                continue   # already the reported value (an unchanged timer day, a late repeat)
+            key = w.key if w else f"{reg},{idx}"
+            if cw is not None:
+                self._audit("replaced", key, _shown(w, cw.raw), reg=rk, source="cloud",
+                            new_value=_shown(w, val))
+            self.cloud_pending[rk] = CloudWrite(key, val, cur, now)
+            self._audit("sent", key, _shown(w, val), reg=rk, old=_shown(w, cur), source="cloud")
 
     def read_list(self) -> list:
         """Local ODCZYT: base list plus the newest two alarm slots."""
@@ -587,7 +726,7 @@ class Controller:
                     or now - self.last_clock_sync >= self.clock_sync_interval):
                 self.last_clock_sync = now
                 t = P.local_unix_time(datetime.fromtimestamp(now, timezone.utc), self.tz)
-                print(f"clock sync: {P.CLOCK_REG[0]},{P.CLOCK_REG[1]}={t}", flush=True)
+                self._audit("sent", "clock", t, reg=P.CLOCK_REG, source="local")
                 return [(P.CLOCK_REG[0], P.CLOCK_REG[1], t)]
             if not self.pending or not self.writes_enabled:
                 return []

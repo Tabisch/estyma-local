@@ -55,7 +55,7 @@ code { font-size: .85em; }
 </style></head><body><main>
 <header>
   <h1 data-i18n="title">Settings</h1>
-  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.heating">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a class="on" href="/settings" data-i18n="nav.app">Settings</a></nav>
+  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.heating">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a class="on" href="/settings" data-i18n="nav.app">Settings</a></nav>
   <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
 </header>
 <p class="intro" data-i18n="intro">Settings of this app. The heating controller's own settings are on the "Heating settings" page.</p>
@@ -105,7 +105,7 @@ code { font-size: .85em; }
 "use strict";
 const I18N = {
   en: {
-    "title": "Settings", "nav.monitor": "Monitor", "nav.heating": "Heating settings", "nav.batches": "Pellet batches", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings",
+    "title": "Settings", "nav.monitor": "Monitor", "nav.heating": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings",
     "loading": "Loading…", "unreachable": "Not reachable ({e})",
     "intro": "Settings of this app. The heating controller's own settings are on the \"Heating settings\" page.",
     "cl.name": "Poll the Estyma cloud", "cl.sub": "Reads the values the cloud shows, to compare them with the local ones.",
@@ -141,7 +141,7 @@ const I18N = {
     "ago.s": "{n} s ago", "ago.min": "{n} min ago", "ago.h": "{n} h ago", "ago.d": "{n} d ago",
   },
   de: {
-    "title": "Einstellungen", "nav.monitor": "Monitor", "nav.heating": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen",
+    "title": "Einstellungen", "nav.monitor": "Monitor", "nav.heating": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen",
     "loading": "Lädt…", "unreachable": "Nicht erreichbar ({e})",
     "intro": "Einstellungen dieser App. Die Einstellungen des Heizungsreglers selbst stehen auf der Seite \"Heizungseinstellungen\".",
     "cl.name": "Estyma-Cloud abfragen", "cl.sub": "Liest die Werte, die die Cloud anzeigt, um sie mit den lokalen zu vergleichen.",

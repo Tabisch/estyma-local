@@ -36,6 +36,23 @@ discovery's `origin.sw_version`).
   The history is kept in memory and rebuilt from the logs in the volume when
   the container starts. The same data is available as JSON at
   `/api/monitor?hours=24`.
+- **Events** (`/events`): a permanent log of every write and every alarm,
+  kept in `history.sqlite3` (tables `writes` and `alarms`) without a time
+  limit. *Writes* lists each write to the controller with time, setting,
+  old and new value, source (web UI, Home Assistant, cloud, at the boiler,
+  this server's clock sync) and result. Writes from the web UI and Home
+  Assistant log every step (requested, sent, confirmed, failed, rejected,
+  cancelled, ...); *Only results* hides the steps in between. The cloud's
+  writes are logged once when they show up in its reply (it repeats them on
+  every poll) and confirmed when the controller reports the value. A setting
+  that changes without any write (someone at the boiler's display) is logged
+  as *changed* once two reports agree. *Alarms* lists every alarm seen in
+  the controller's alarm list with code, text, start and acknowledge time
+  (controller clock) and when this server first saw it, also after the
+  controller drops it from its list of 20. Filter by period and source;
+  *Download CSV* exports the current view. JSON at
+  `/api/events?kind=writes|alarms&since=<unix>&source=web|mqtt|cloud|controller|local`,
+  CSV at `/api/events.csv` with the same parameters.
 - **Registers** (`/registers`): a raw table of every register the controller
   reported or the server asked for: number (`reg,idx`), likely use (from
   [register-mapping.md](register-mapping.md) and the service panel

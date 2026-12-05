@@ -76,7 +76,7 @@ tr.grp td { font-weight: 600; color: var(--text-2); background: var(--bg); }
 </style></head><body><main>
 <header>
   <h1 data-i18n="title">Pellet batches</h1>
-  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a class="on" href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
+  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a class="on" href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
   <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
 </header>
 <p class="intro" data-i18n="intro">Keep a log of the heating settings you used with each pellet batch. Saving stores the values shown on "Heating settings" right now, with the supplier, a date and your comment. Nothing is written to the boiler.</p>
@@ -107,7 +107,7 @@ tr.grp td { font-weight: 600; color: var(--text-2); background: var(--bg); }
 "use strict";
 const I18N = {
   en: {
-    "title": "Pellet batches", "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
+    "title": "Pellet batches", "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
     "intro": "Keep a log of the heating settings you used with each pellet batch. Saving stores the values shown on \"Heating settings\" right now, with the supplier, a date and your comment. Nothing is written to the boiler.",
     "h.save": "Save current settings", "f.supplier": "Supplier", "f.date": "Date", "f.comment": "Comment", "f.comment.ph": "e.g. 6 mm, a bit more ash, lowered feeder time",
     "f.price": "Price per tonne", "f.price.ph": "optional", "price": "{p}/t", "price.hint": "Used for the fuel cost on the monitor's fuel statistics from this date on. Leave empty for a later save of the same batch: the price before stays in effect.",
@@ -125,7 +125,7 @@ const I18N = {
     "ago.s": "{n} s ago", "ago.min": "{n} min ago", "ago.h": "{n} h ago", "ago.d": "{n} d ago",
   },
   de: {
-    "title": "Pelletchargen", "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
+    "title": "Pelletchargen", "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
     "intro": "Ein Protokoll der Heizungseinstellungen für jede Pelletcharge. Speichern übernimmt die Werte, die \"Heizungseinstellungen\" gerade zeigt, zusammen mit Lieferant, Datum und Kommentar. Am Kessel wird nichts geändert.",
     "h.save": "Aktuelle Einstellungen speichern", "f.supplier": "Lieferant", "f.date": "Datum", "f.comment": "Kommentar", "f.comment.ph": "z. B. 6 mm, etwas mehr Asche, Förderzeit verringert",
     "f.price": "Preis pro Tonne", "f.price.ph": "optional", "price": "{p}/t", "price.hint": "Ab diesem Datum für die Brennstoffkosten in der Verbrauchsstatistik des Monitors verwendet. Bei einer späteren Speicherung derselben Charge leer lassen: der vorherige Preis gilt weiter.",

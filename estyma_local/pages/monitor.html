@@ -105,7 +105,7 @@ dialog.fuel::backdrop { background: rgba(0,0,0,.45); }
 </style></head><body><main>
 <header>
   <h1>Estyma monitor</h1>
-  <nav><a class="on" href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
+  <nav><a class="on" href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
   <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
 </header>
 <div class="status" id="status" data-i18n="loading">Loading…</div>
@@ -130,6 +130,7 @@ dialog.fuel::backdrop { background: rgba(0,0,0,.45); }
 <div class="wrap"><table><thead><tr><th data-i18n="col.alarm">Alarm</th><th data-i18n="col.state">State</th><th data-i18n="col.start">Since</th><th data-i18n="col.end">Acknowledged</th></tr></thead>
 <tbody id="alarms"></tbody></table></div>
 <p class="muted" data-i18n="alarm.clock">Times come from the controller's clock, which runs about 45 minutes behind.</p>
+<p class="muted"><a href="/events#alarms" style="color: var(--accent)" data-i18n="alarm.all">All recorded alarms</a></p>
 </div>
 
 <h2><span data-i18n="h.settings">Heating settings reported by the controller</span> <a class="h2link" href="/heating" data-i18n="h.settings.edit">Change</a></h2>
@@ -175,7 +176,7 @@ const STALE_S = 120;
 // #lang. Missing keys fall back to English.
 const I18N = {
   en: {
-    "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
+    "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
     "h.now": "Now", "h.history": "History", "h.settings": "Heating settings reported by the controller", "h.settings.edit": "Change", "h.connection": "Connection",
     "col.setting": "Setting", "col.value": "Value", "col.min": "Min", "col.max": "Max",
     "footer": "Values are decoded from what the controller reports, about every 20 s. Readings outside a plausible range (corrupted CAN reads) are dropped. Refreshes every 10 s.",
@@ -199,7 +200,7 @@ const I18N = {
     "f.boiler_set": "Boiler target", "f.buffer_top_set": "Buffer top target", "f.buffer_bottom_set": "Buffer bottom target",
     "f.room_comfort": "Room comfort, circuit 1", "f.room_eco": "Room eco, circuit 1",
     "h.alarms": "Alarms", "col.alarm": "Alarm", "col.state": "State", "col.start": "Since", "col.end": "Acknowledged",
-    "alarm.clock": "Times come from the controller's clock, which runs about 45 minutes behind.",
+    "alarm.all": "All recorded alarms", "alarm.clock": "Times come from the controller's clock, which runs about 45 minutes behind.",
     "alarm.banner": "Alarm: {t}", "alarm.since": "since {t}", "alarm.unknown": "Alarm active (burner state: error)",
     "alarm.code": "Code {c}", "alarm.2": "Boiler overheating", "alarm.139": "Start failure", "alarm.140": "Missing fuel / no fire", "alarm.201": "Burner fan damaged", "alarm.203": "Oxygen level very low",
     "as.active": "active", "as.resetting": "being reset", "as.cleared": "cleared",
@@ -229,7 +230,7 @@ const I18N = {
     "fu.noprice": "Enter a price per tonne on \"Pellet batches\" to see the cost.",
   },
   de: {
-    "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
+    "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
     "h.now": "Aktuell", "h.history": "Verlauf", "h.settings": "Vom Regler gemeldete Heizungseinstellungen", "h.settings.edit": "Ändern", "h.connection": "Verbindung",
     "col.setting": "Einstellung", "col.value": "Wert", "col.min": "Min", "col.max": "Max",
     "footer": "Die Werte stammen aus den Meldungen des Reglers, etwa alle 20 s. Unplausible Werte (fehlerhafte CAN-Lesungen) werden verworfen. Aktualisiert alle 10 s.",
@@ -253,7 +254,7 @@ const I18N = {
     "f.boiler_set": "Kessel-Soll", "f.buffer_top_set": "Puffer oben Soll", "f.buffer_bottom_set": "Puffer unten Soll",
     "f.room_comfort": "Raum Komfort, Heizkreis 1", "f.room_eco": "Raum Eco, Heizkreis 1",
     "h.alarms": "Alarme", "col.alarm": "Alarm", "col.state": "Zustand", "col.start": "Seit", "col.end": "Bestätigt",
-    "alarm.clock": "Die Zeiten stammen von der Uhr des Reglers, die etwa 45 Minuten nachgeht.",
+    "alarm.all": "Alle gespeicherten Alarme", "alarm.clock": "Die Zeiten stammen von der Uhr des Reglers, die etwa 45 Minuten nachgeht.",
     "alarm.banner": "Alarm: {t}", "alarm.since": "seit {t}", "alarm.unknown": "Alarm aktiv (Brennerstatus: Fehler)",
     "alarm.code": "Code {c}", "alarm.2": "Überhitzung des Kessels", "alarm.139": "Fehler beim Starten", "alarm.140": "Brennstoffmangel / Feuermangel", "alarm.201": "Beschädigung des Brennergebläses", "alarm.203": "Sauerstoffgehalt sehr niedrig",
     "as.active": "aktiv", "as.resetting": "wird zurückgesetzt", "as.cleared": "behoben",
