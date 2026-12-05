@@ -2,35 +2,14 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estyma events</title>
+<!--#common.css-->
 <style>
-:root {
-  color-scheme: light;
-  --bg: #f6f6f4; --surface: #fcfcfb; --border: #e3e2de;
-  --text: #0b0b0b; --text-2: #52514e; --muted: #7d7c77;
-  --accent: #2a78d6; --new: #e8f1fc;
-  --good: #1a7f37; --warn: #b26b00; --bad: #c62828;
-}
+:root { --new: #e8f1fc; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #111110; --surface: #1a1a19; --border: #2e2e2c;
-    --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e88;
-    --accent: #3987e5; --new: #182638;
-    --good: #4cc26a; --warn: #e0a030; --bad: #ef6b6b;
-  }
+  :root:not([data-theme="light"]) { --new: #182638; }
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
 main { max-width: 72rem; margin: 0 auto; padding: 1rem 16px 3rem; }
-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
-h1 { font-size: 1.35rem; margin: .2rem 0; }
-nav { display: flex; flex-wrap: wrap; row-gap: .25rem; }
-nav a { color: var(--accent); text-decoration: none; margin-right: 1rem; white-space: nowrap; }
-nav a.on { color: var(--text); font-weight: 600; }
-.range { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; vertical-align: middle; margin-left: auto; }
-.range button { background: var(--surface); color: var(--text-2); border: 0; padding: .3rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
-.range button + button { border-left: 1px solid var(--border); }
-.range button.on { background: var(--accent); color: #fff; }
+.range { margin-left: auto; }
 .status { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; color: var(--text-2); font-size: .9rem; margin: .6rem 0 0; }
 .tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem 0 .6rem; font-size: .9rem; color: var(--text-2); }
 .tools input[type=search], .tools select { font: inherit; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
@@ -56,7 +35,6 @@ tr.flash td.val { animation: flash 2s ease-out; }
 .pill.glitch { color: var(--bad); }
 .pill.pending { color: var(--muted); }
 .unk { color: var(--muted); font-style: italic; }
-.muted { color: var(--muted); font-size: .85rem; }
 .pill.confirmed, .pill.changed { color: var(--good); }
 .pill.requested, .pill.sent { color: var(--accent); }
 .pill.failed, .pill.rejected, .pill.active, .pill.resetting { color: var(--bad); }
@@ -84,8 +62,7 @@ td .arrow { color: var(--muted); }
 </style></head><body><main>
 <header>
   <h1 data-i18n="title">Events</h1>
-  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a class="on" href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
-  <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
+  <!--#nav-->
 </header>
 <div class="status" id="status" data-i18n="loading">Loading…</div>
 
@@ -118,11 +95,12 @@ td .arrow { color: var(--muted); }
 <tbody id="rows"></tbody></table></div>
 <p class="muted" id="note"></p>
 </main>
+<!--#common.js-->
 <script>
 "use strict";
-const I18N = {
+const I18N = withNav({
   en: {
-    "title": "Events", "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
+    "title": "Events", "loading": "Loading…",
     "tab.writes": "Writes", "tab.alarms": "Alarms", "period": "Period", "p.day": "Last 24 hours", "p.week": "Last 7 days", "p.month": "Last 30 days", "p.year": "Last 12 months", "p.all": "Everything",
     "source": "Source", "all": "All", "src.web": "Web UI", "src.mqtt": "Home Assistant", "src.cloud": "Cloud", "src.controller": "At the boiler", "src.local": "This server",
     "onlyresults": "Only results", "showclock": "Clock syncs", "search": "Filter: setting or register", "csv": "Download CSV",
@@ -138,7 +116,7 @@ const I18N = {
     "note.alarms": "Every alarm of the controller's alarm list, kept after the controller drops it from its list of 20. Started and acknowledged times come from the controller's clock; \"first seen here\" is this server's time. Kept without a time limit.",
   },
   de: {
-    "title": "Ereignisse", "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
+    "title": "Ereignisse", "loading": "Lädt…",
     "tab.writes": "Schreibvorgänge", "tab.alarms": "Alarme", "period": "Zeitraum", "p.day": "Letzte 24 Stunden", "p.week": "Letzte 7 Tage", "p.month": "Letzte 30 Tage", "p.year": "Letzte 12 Monate", "p.all": "Alles",
     "source": "Quelle", "all": "Alle", "src.web": "Web-Oberfläche", "src.mqtt": "Home Assistant", "src.cloud": "Cloud", "src.controller": "Am Kessel", "src.local": "Dieser Server",
     "onlyresults": "Nur Ergebnisse", "showclock": "Uhrzeit-Abgleiche", "search": "Filter: Einstellung oder Register", "csv": "CSV herunterladen",
@@ -153,13 +131,11 @@ const I18N = {
     "note.writes": "Jeder Schreibvorgang zum Regler: aus dieser Web-Oberfläche, aus Home Assistant und aus der Cloud-App, dazu Einstellungen, die am Kessel selbst geändert wurden (erkannt als Änderung ohne Schreibvorgang). „Nur Ergebnisse“ blendet die Zwischenschritte aus und zeigt, was aus jedem Schreibvorgang wurde. Zeiten in der Zeitzone des Browsers. Ohne Zeitlimit gespeichert.",
     "note.alarms": "Jeder Alarm aus der Alarmliste des Reglers, auch nachdem der Regler ihn aus seiner Liste der letzten 20 entfernt hat. Beginn und Bestätigung stammen von der Uhr des Reglers; „hier zuerst gesehen“ ist die Zeit dieses Servers. Ohne Zeitlimit gespeichert.",
   },
-};
+});
 // Events that end a write; "Only results" hides the steps in between.
 const RESULTS = new Set(["confirmed", "failed", "rejected", "cancelled", "superseded", "noop", "changed"]);
 
-let lang = "";
-try { lang = localStorage.getItem("estyma-lang") || ""; } catch (e) {}
-if (!I18N[lang]) lang = (navigator.languages || [navigator.language || "en"]).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => I18N[l]) || "en";
+let lang = initialLang(I18N);
 const T = (key, vars) => {
   let s = I18N[lang][key] ?? I18N.en[key] ?? key;
   for (const [k, v] of Object.entries(vars || {})) s = s.replace("{" + k + "}", v);
@@ -267,7 +243,7 @@ async function refresh() {
 $("lang").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.dataset.l === lang) return;
   lang = b.dataset.l;
-  try { localStorage.setItem("estyma-lang", lang); } catch (err) {}
+  saveLang(lang);
   applyLang();
 });
 $("kind").addEventListener("click", (e) => {

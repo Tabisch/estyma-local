@@ -24,6 +24,7 @@ installable (`pip install .`, extras `mqtt` and `cloud`).
 | `estyma_local/cloud_monitor.py`, `cloud_recorder.py` | Optional polling of the Estyma cloud |
 | `estyma_local/analysis/` | Log analysis: `summarize_logs`, `compare_cloud_proxy` (run with `python3 -m estyma_local.analysis.<name>`) |
 | `estyma_local/healthcheck.py` | Docker `HEALTHCHECK`: controller port open and `/api/health` answering |
+| `estyma_local/layout.py` | Shared theme, navigation bar and language helpers of the pages (`pages/common.css`, `pages/common.js`) |
 | `docker-entrypoint.sh` | Fixes the log volume's owner, then runs the server as the unprivileged user `estyma` |
 | `estyma_local/gendocs.py` | Generates `docs/registers.md`, `docs/configuration.md` and `.env.example` |
 | `tests/` | Unit tests (synthetic data only) |
@@ -31,8 +32,17 @@ installable (`pip install .`, extras `mqtt` and `cloud`).
 ### Adding a web page
 
 Put the HTML in `estyma_local/pages/`, add a method to `WebHandler` that
-serves it (`self._page("name.html")`) and an entry in `WebHandler.GET`; JSON
+serves it (`self._page("name.html", "/path")`) and an entry in `WebHandler.GET`; JSON
 endpoints work the same way, with `POST` for anything that changes state.
+
+The theme, the navigation bar and the EN/DE switch are shared
+(`estyma_local/layout.py`, `pages/common.css`, `pages/common.js`). A page
+uses three markers that are filled in when it is served: `<!--#common.css-->`
+before its own `<style>`, `<!--#nav-->` in its `<header>` and
+`<!--#common.js-->` before its own `<script>`, which then builds its
+translations with `withNav({...})` and picks the language with
+`initialLang(I18N)`. To add a page to the navigation bar, add it to `NAV` in
+`layout.py` and its label to `NAV_I18N` in `common.js`.
 
 ### Generated files
 
