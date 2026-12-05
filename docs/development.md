@@ -18,8 +18,18 @@ installable (`pip install .`, extras `mqtt` and `cloud`).
 | `estyma_local/catalog.py` | **Everything known about the registers**: labels, decoding, ranges, value names, alarm texts |
 | `estyma_local/decode.py` | **Decoding of raw values and the one rule for corrupted reads**, used by the monitor, registers page, settings and MQTT |
 | `estyma_local/monitor.py` | Decoded values and history for the monitor page and MQTT |
+| `estyma_local/history.py` | Register history in `history.sqlite3`: only the values that changed, plus an hourly keyframe |
+| `estyma_local/events.py` | Permanent log of every write and alarm (`writes` / `alarms` tables in `history.sqlite3`), for `/events` |
+| `estyma_local/fuel_stats.py` | Fuel used per day / week / month / year from the fuel counter history, priced with the batch prices (`/api/fuel`) |
+| `estyma_local/burner_stats.py` | Burner starts, failed starts, error stops and burner hours from the burner state history (`/api/burner`) |
+| `estyma_local/batches.py` | Saved heating settings per pellet batch, with supplier, date, comment and price (`/batches`) |
+| `estyma_local/cloud_fallback.py` | Local reply when the cloud is slower than `CLOUD_FALLBACK_SECONDS` or fails |
+| `estyma_local/raw_logs.py` | Raw traffic log switch and the hourly gzip of `exchanges-*.jsonl` |
+| `estyma_local/retention.py` | Automatic deletion of old log files |
+| `estyma_local/auth.py` | Web UI login: admin and viewer users, sessions, failed-login limit |
+| `estyma_local/version.py` | Version for the footer, `/api/health` and MQTT discovery (build args, `git describe` or `dev`) |
 | `estyma_local/registers.py` | Raw register table for `/registers` |
-| `estyma_local/web.py` + `pages/` | Web UI on port 8089; every page and API call is one entry in `WebHandler.GET` / `POST` |
+| `estyma_local/web.py` + `pages/` | Web UI on port 8089; every page and API call is one entry in `WebHandler.GET` / `POST`; `/logs` is built in `web.py` |
 | `estyma_local/mqtt_publisher.py` | MQTT publisher with Home Assistant discovery |
 | `estyma_local/cloud_monitor.py`, `cloud_recorder.py` | Optional polling of the Estyma cloud |
 | `estyma_local/analysis/` | Log analysis: `summarize_logs`, `compare_cloud_proxy` (run with `python3 -m estyma_local.analysis.<name>`) |
@@ -80,6 +90,9 @@ It builds when:
 - a `v*` tag is pushed,
 - it is started by hand: *Actions → Tests and Docker image → Run workflow*.
 
+When you tag a release, also set `version` in `pyproject.toml` to it (only
+`pip install .` uses that number).
+
 Before every build, and on every push to `main`, tag and pull request, the
 workflow runs the unit tests (see [Tests](#tests)). The image is only built and pushed
 when they pass. Pull requests only run the tests and never push an image.
@@ -124,6 +137,11 @@ Every controller report is stored in `history.sqlite3` in the log volume
 value of each register at Unix time `t`, written only when it changed, plus
 all values once an hour. That is about 0.3 to 0.5 MB a day. The monitor
 refills its charts from it on start.
+
+The same file has the tables `writes` (every write: local, from the cloud
+and settings changed at the boiler) and `alarms` (every alarm of the
+controller's alarm list), written by `estyma_local/events.py` and shown on
+`/events`.
 
 ```sh
 sqlite3 history.sqlite3 "SELECT datetime(t, 'unixepoch'), val FROM vals WHERE reg = 8193 AND idx = 1 ORDER BY t DESC LIMIT 10"

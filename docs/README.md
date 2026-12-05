@@ -3,7 +3,7 @@
 ## Using it
 
 - [setup.md](setup.md): redirecting the controller's traffic (firewall NAT rule or DNS rewrite), deploying with Portainer / compose
-- [web-ui.md](web-ui.md): monitor, raw registers, heating settings, weekly timer, login and log download pages
+- [web-ui.md](web-ui.md): monitor, heating settings and weekly timer, pellet batches, events (writes and alarms), raw registers, logs, app settings and login
 - [operating-modes.md](operating-modes.md): `proxy`, `hybrid` and `local` mode, how writes work, write API
 - [home-assistant.md](home-assistant.md): MQTT publisher with Home Assistant discovery and controls
 - [https.md](https.md): HTTPS for the web UI with a reverse proxy (Caddy, nginx)
