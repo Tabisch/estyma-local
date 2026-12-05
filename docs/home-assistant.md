@@ -99,8 +99,8 @@ together with the other 6 days, like the cloud does.
 The result of every command is published on `estyma/boiler/write` (not
 retained), e.g. `{"key": "boiler_target", "value": 62, "ok": true,
 "status": "pending", "message": "Boiler target = 62 °C queued, ..."}` or
-`"ok": false` with the reason. Every write is also in `writes-*.jsonl`
-with source `mqtt`. Retained messages on the command topics are ignored, so
+`"ok": false` with the reason. Every write is also logged on the web UI's
+*Events* page (`/events`) with source `mqtt` (Home Assistant). Retained messages on the command topics are ignored, so
 a command left on the broker never changes the heating after a reconnect.
 
 Anyone who can publish to the broker can then change these settings: give

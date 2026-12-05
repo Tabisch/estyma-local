@@ -27,7 +27,7 @@ import threading
 import time
 import urllib.parse
 import zipfile
-from datetime import datetime
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import auth as A
@@ -67,7 +67,7 @@ PAGE = """<!doctype html>
  .muted {{ color: #666; font-size: .9rem; }}
  @media (prefers-color-scheme: dark) {{ body {{ background: #111; color: #ddd; }} th, td {{ border-color: #333; }} a {{ color: #7aa7ff; }} }}
 </style></head><body>
-<p><a href="/" data-i18n="monitor">Monitor</a> &nbsp; <a href="/heating" data-i18n="settings">Heating settings</a> &nbsp; <a href="/batches" data-i18n="batches">Pellet batches</a> &nbsp; <a href="/registers" data-i18n="registers">Registers</a> &nbsp; <b data-i18n="logs">Logs</b> &nbsp; <a href="/settings" data-i18n="app">Settings</a></p>
+<p><a href="/" data-i18n="monitor">Monitor</a> &nbsp; <a href="/heating" data-i18n="settings">Heating settings</a> &nbsp; <a href="/batches" data-i18n="batches">Pellet batches</a> &nbsp; <a href="/events" data-i18n="events">Events</a> &nbsp; <a href="/registers" data-i18n="registers">Registers</a> &nbsp; <b data-i18n="logs">Logs</b> &nbsp; <a href="/settings" data-i18n="app">Settings</a></p>
 <h1 data-i18n="title">Estyma logs</h1>
 <p class="muted"><span data-i18n="files" data-n="{count}">{count} files</span>, {total} <span data-i18n="in">in</span> <code>{logdir}</code></p>
 {zip_link}{delall}
@@ -99,7 +99,7 @@ PAGE = """<!doctype html>
 <script>
 // Same language choice as the monitor page (stored in this browser).
 (function () {{
-  var de = {{ monitor: "Monitor", settings: "Heizungseinstellungen", batches: "Pelletchargen", registers: "Register", logs: "Logs", app: "Einstellungen", title: "Estyma-Logs", files: "{{n}} Dateien", "in": "in",
+  var de = {{ monitor: "Monitor", settings: "Heizungseinstellungen", batches: "Pelletchargen", events: "Ereignisse", registers: "Register", logs: "Logs", app: "Einstellungen", title: "Estyma-Logs", files: "{{n}} Dateien", "in": "in",
     file: "Datei", size: "Größe", modified: "Geändert", nologs: "Noch keine Logs.", zip: "Alle herunterladen (zip)",
     del: "Löschen", delall: "Alle Logs löschen", needauth: "Zum Löschen als Admin anmelden." }};
   var lang = "";
@@ -140,6 +140,7 @@ class WebHandler(BaseHTTPRequestHandler):
     fallback = None     # cloud_fallback.CloudFallback or None
     raw_logs = None     # raw_logs.RawLogSetting or None
     fuel = None         # fuel_stats.FuelStats or None
+    events = None       # events.EventLog or None
     burner = None       # burner_stats.BurnerStats or None
 
     def log_message(self, fmt, *args):
@@ -213,6 +214,7 @@ class WebHandler(BaseHTTPRequestHandler):
         "/registers": ("_registers_page", "monitor"),
         "/heating": ("_heating_page", "controller"),
         "/batches": ("_batches_page", "snapshots"),
+        "/events": ("_events_page", "events"),
         "/settings": ("_app_settings_page", None),   # this app; the heating's are on /heating
         "/all.zip": ("_zip", None),
         "/api/monitor": ("_api_monitor", "monitor"),
@@ -226,6 +228,8 @@ class WebHandler(BaseHTTPRequestHandler):
         "/api/raw-logs": ("_api_raw_logs", "raw_logs"),
         "/api/fuel": ("_api_fuel", "fuel"),
         "/api/burner": ("_api_burner", "burner"),
+        "/api/events": ("_api_events", "events"),
+        "/api/events.csv": ("_api_events_csv", "events"),
     }
     # POST bodies are JSON. ``auth``: also needs UI_USER / UI_PASSWORD set
     # (value: what is refused without it, for the message).
@@ -422,6 +426,63 @@ class WebHandler(BaseHTTPRequestHandler):
 
     def _batches_page(self, _query):
         self._page("batches.html")
+
+    def _events_page(self, _query):
+        self._page("events.html")
+
+    def _event_rows(self, query: str):
+        """(kind, rows) for /api/events and its CSV, from the query string."""
+        q = urllib.parse.parse_qs(query)
+        one = lambda k: (q.get(k) or [""])[0].strip() or None  # noqa: E731
+        try:
+            since = float(one("since") or 0)
+            limit = int(one("limit") or 1000)
+        except ValueError:
+            raise ValueError("since and limit must be numbers")
+        kind = one("kind") or "writes"
+        if kind == "alarms":
+            code = one("code")
+            return kind, self.events.alarms(since, int(code) if code and code.isdigit() else None, limit)
+        if kind != "writes":
+            raise ValueError("kind must be writes or alarms")
+        rows = self.events.writes(since, source=one("source"), event=one("event"), key=one("key"),
+                                  limit=limit)
+        return kind, [describe_write(r) for r in rows]
+
+    def _api_events(self, query: str):
+        try:
+            kind, rows = self._event_rows(query)
+        except ValueError as exc:
+            return self._json(400, {"ok": False, "message": str(exc)})
+        self._json(200, {"now": time.time(), "kind": kind, "rows": rows,
+                         "status": self.events.status()})
+
+    def _api_events_csv(self, query: str):
+        import csv
+        try:
+            kind, rows = self._event_rows(query)
+        except ValueError as exc:
+            return self._json(400, {"ok": False, "message": str(exc)})
+        utc = lambda t: "" if t in (None, 0) else datetime.fromtimestamp(t, timezone.utc).replace(tzinfo=None).isoformat(sep=" ", timespec="seconds")  # noqa: E731
+        buf = io.StringIO()
+        out = csv.writer(buf)
+        if kind == "alarms":
+            out.writerow(["start (controller clock)", "code", "text", "state",
+                          "acknowledged (controller clock)", "first seen (UTC)", "cleared seen (UTC)"])
+            for r in rows:
+                out.writerow([utc(r["start"]), r["code"], r["text"] or "", r["state"] or "",
+                              utc(r["end"]), utc(r["first_seen"]), utc(r["cleared_seen"])])
+        else:
+            out.writerow(["time (UTC)", "event", "source", "setting", "register", "value", "old",
+                          "mode", "details"])
+            for r in rows:
+                reg = f"{r['reg']},{r['idx']}" if r.get("reg") is not None else ""
+                out.writerow([utc(r["t"]), r["event"], r.get("source") or "", r.get("label") or r["key"],
+                              reg, r.get("value_text") or "", r.get("old_text") or "",
+                              r.get("mode") or "", r.get("reason") or ""])
+        name = f"estyma-{kind}-{datetime.now():%Y-%m-%d}.csv"
+        self._send(200, buf.getvalue().encode("utf-8"), "text/csv; charset=utf-8",
+                   [("Content-Disposition", f'attachment; filename="{name}"')])
 
     def _app_settings_page(self, _query):
         self._page("app_settings.html")
@@ -702,11 +763,32 @@ def is_log(name: str) -> bool:
     return name.endswith((".jsonl", ".jsonl.gz"))
 
 
+def describe_write(row: dict) -> dict:
+    """Write log row + label and the values as text, for the events page."""
+    from . import catalog as C
+    from .controller import WRITABLE
+    w = WRITABLE.get(row.get("key"))
+    out = dict(row)
+    if w is not None:
+        out["label"], out["label_de"] = w.label, w.label_de or w.label
+        for k in ("value", "old"):
+            v = row.get(k)
+            out[k + "_text"] = w.fmt(v) if isinstance(v, int) else (None if v is None else str(v))
+        return out
+    reg = C.BY_REG.get(row.get("reg")) if row.get("key") != "clock" else None
+    if reg is not None:
+        out["label"], out["label_de"] = reg.label, reg.label_de
+    for k in ("value", "old"):
+        v = row.get(k)
+        out[k + "_text"] = None if v is None else str(v)
+    return out
+
+
 def start_web(host: str, port: int, log_dir: str,
               user: str | None = None, password: str | None = None,
               monitor=None, controller=None, cloud=None, retention=None,
               snapshots=None, fallback=None, raw_logs=None, fuel=None, burner=None,
-              authn=None, trust_proxy: bool = False,
+              events=None, authn=None, trust_proxy: bool = False,
               no_login_for_tests: bool = False) -> ThreadingHTTPServer:
     """Start the UI in a background thread and return the server. Without
     ``snapshots`` a store in ``log_dir`` is made when there is a controller.
@@ -729,7 +811,7 @@ def start_web(host: str, port: int, log_dir: str,
                                                 "cloud": cloud, "retention": retention,
                                                 "fallback": fallback, "raw_logs": raw_logs,
                                                 "snapshots": snapshots, "fuel": fuel,
-                                                "burner": burner})
+                                                "burner": burner, "events": events})
     server = ThreadingHTTPServer((host, port), handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="web", daemon=True).start()

@@ -118,6 +118,19 @@ class HistoryStore:
                 print(f"history store: {type(exc).__name__}: {exc}", flush=True)
             self.last_error = f"{type(exc).__name__}: {exc}"
 
+    def execute(self, sql: str, args=(), many: bool = False) -> None:
+        """Run one write statement in its own transaction (events.py)."""
+        with self._lock, self._db:
+            (self._db.executemany if many else self._db.execute)(sql, args)
+
+    def query(self, sql: str, args=()) -> list:
+        with self._lock:
+            return self._db.execute(sql, args).fetchall()
+
+    def script(self, sql: str) -> None:
+        with self._lock:
+            self._db.executescript(sql)
+
     # -- reading ------------------------------------------------------------
 
     def replay(self, since: float, until: float | None = None):

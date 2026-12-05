@@ -145,6 +145,20 @@ def _start_history(cfg: Settings, log: ExchangeLog):
         return None
 
 
+def _start_events(store, log: ExchangeLog):
+    """Write and alarm log (events.py), in the history database."""
+    if store is None:
+        return None
+    try:
+        from .events import EventLog
+        events = EventLog(store)
+        log.listeners.append(events.ingest)
+        return events
+    except Exception as exc:  # never keep the proxy from starting
+        print(f"write/alarm log unavailable: {type(exc).__name__}: {exc}", flush=True)
+        return None
+
+
 def _fuel_stats(cfg: Settings, store, snapshots=None):
     """Fuel used per day/week/month/year, from the history store; its cost
     from the prices of the pellet batches."""
@@ -170,7 +184,7 @@ def _burner_stats(cfg: Settings, store):
 
 
 def _start_web(cfg: Settings, log: ExchangeLog, ctl: Controller, fallback=None,
-               store=None, fuel=None, snapshots=None, burner=None) -> None:
+               store=None, fuel=None, snapshots=None, burner=None, events=None) -> None:
     """Monitor, optional cloud monitoring and the web UI on UI_PORT."""
     from .monitor import Monitor
     from .web import start_web
@@ -201,7 +215,7 @@ def _start_web(cfg: Settings, log: ExchangeLog, ctl: Controller, fallback=None,
                           cfg.ui_viewer_password, cfg.log_dir, cfg.ui_session_days)
     start_web(cfg.listen_host, cfg.ui_port, cfg.log_dir, monitor=mon, controller=ctl, cloud=cloud,
               retention=retention, fallback=fallback, raw_logs=log.raw, fuel=fuel,
-              snapshots=snapshots, burner=burner, authn=authn, trust_proxy=cfg.ui_trust_proxy)
+              snapshots=snapshots, burner=burner, events=events, authn=authn, trust_proxy=cfg.ui_trust_proxy)
     auth = "login on" + (", read-only user" if len(authn.users) > 1 else "")
     print(f"web UI on http://{cfg.listen_host}:{cfg.ui_port}/ ({auth})", flush=True)
 
@@ -220,13 +234,15 @@ def run(cfg: Settings) -> int:
     raw = RawLogSetting(cfg.log_dir)
     log = ExchangeLog(cfg.log_dir, cfg.max_body_log, raw=raw)
     store = _start_history(cfg, log)
+    events = _start_events(store, log)
     ctl = Controller(cfg.mode, cfg.log_dir, writes_enabled=cfg.writes_enabled,
                      allow_power_writes=cfg.allow_power_writes,
                      allow_untested_writes=cfg.allow_untested_writes,
                      settings_read_interval=cfg.settings_read_minutes * 60,
                      write_timeout=cfg.write_timeout, write_min_interval=cfg.write_min_interval,
                      clock_sync_interval=cfg.clock_sync_hours * 3600,
-                     tz=load_tz(cfg.controller_tz), state_file=cfg.state_file)
+                     tz=load_tz(cfg.controller_tz), state_file=cfg.state_file, events=events,
+                     raw_logs=raw)
     fallback = None
     if cfg.upstream:
         try:
@@ -255,7 +271,7 @@ def run(cfg: Settings) -> int:
     fuel = _fuel_stats(cfg, store, snapshots)
     burner = _burner_stats(cfg, store)
     if cfg.ui_port:
-        _start_web(cfg, log, ctl, fallback, store, fuel, snapshots, burner)
+        _start_web(cfg, log, ctl, fallback, store, fuel, snapshots, burner, events)
     mqtt = _start_mqtt(ctl, fuel, burner) if cfg.mqtt_host else None
     try:
         server.serve_forever()

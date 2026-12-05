@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estyma events</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4; --surface: #fcfcfb; --border: #e3e2de;
+  --text: #0b0b0b; --text-2: #52514e; --muted: #7d7c77;
+  --accent: #2a78d6; --new: #e8f1fc;
+  --good: #1a7f37; --warn: #b26b00; --bad: #c62828;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111110; --surface: #1a1a19; --border: #2e2e2c;
+    --text: #f0efec; --text-2: #c3c2b7; --muted: #8f8e88;
+    --accent: #3987e5; --new: #182638;
+    --good: #4cc26a; --warn: #e0a030; --bad: #ef6b6b;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem 16px 3rem; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 1.5rem; }
+h1 { font-size: 1.35rem; margin: .2rem 0; }
+nav { display: flex; flex-wrap: wrap; row-gap: .25rem; }
+nav a { color: var(--accent); text-decoration: none; margin-right: 1rem; white-space: nowrap; }
+nav a.on { color: var(--text); font-weight: 600; }
+.range { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; vertical-align: middle; margin-left: auto; }
+.range button { background: var(--surface); color: var(--text-2); border: 0; padding: .3rem .7rem; font: inherit; font-size: .85rem; cursor: pointer; }
+.range button + button { border-left: 1px solid var(--border); }
+.range button.on { background: var(--accent); color: #fff; }
+.status { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; color: var(--text-2); font-size: .9rem; margin: .6rem 0 0; }
+.tools { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem 0 .6rem; font-size: .9rem; color: var(--text-2); }
+.tools input[type=search], .tools select { font: inherit; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.tools input[type=search] { width: min(100%, 16rem); }
+.tools label { display: inline-flex; gap: .3rem; align-items: center; cursor: pointer; }
+.wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+th, td { text-align: left; padding: .4rem .7rem; border-bottom: 1px solid var(--border); font-size: .9rem; vertical-align: top; }
+th { color: var(--text-2); font-weight: 600; white-space: nowrap; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.reg { font-variant-numeric: tabular-nums; white-space: nowrap; font-family: ui-monospace, monospace; font-size: .85rem; }
+td .sub { color: var(--muted); font-size: .8rem; }
+tr.new td { background: var(--new); }
+tr.stale td { color: var(--muted); }
+tr.flash td.val { animation: flash 2s ease-out; }
+@keyframes flash { from { background: var(--new); } }
+.pill { display: inline-block; padding: 0 .45rem; border-radius: 999px; font-size: .75rem; border: 1px solid currentColor; margin-left: .3rem; white-space: nowrap; }
+.pill.confirmed { color: var(--good); }
+.pill.likely { color: var(--accent); }
+.pill.guess { color: var(--warn); }
+.pill.unknown { color: var(--muted); }
+.pill.new { color: var(--accent); }
+.pill.glitch { color: var(--bad); }
+.pill.pending { color: var(--muted); }
+.unk { color: var(--muted); font-style: italic; }
+.muted { color: var(--muted); font-size: .85rem; }
+.pill.confirmed, .pill.changed { color: var(--good); }
+.pill.requested, .pill.sent { color: var(--accent); }
+.pill.failed, .pill.rejected, .pill.active, .pill.resetting { color: var(--bad); }
+.pill.cancelled, .pill.superseded, .pill.replaced, .pill.noop, .pill.cleared { color: var(--muted); }
+[hidden] { display: none !important; }
+.tabs { margin: 1rem 0 0; }
+.tabs .range { margin-left: 0; }
+.tools a { color: var(--accent); text-decoration: none; }
+td.when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td .arrow { color: var(--muted); }
+/* Phone: one card per row. */
+@media (max-width: 640px) {
+  thead { display: none; }
+  tbody tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--border); padding: .35rem 0; }
+  tbody td { border: 0; padding: .1rem .7rem; }
+  td.what { grid-row: 1; grid-column: 1; font-weight: 600; }
+  td.ev { grid-row: 1; grid-column: 2; }
+  td.chg { grid-row: 2; grid-column: 1 / 3; }
+  td.when { grid-row: 3; grid-column: 1; color: var(--muted); }
+  td.src { grid-row: 3; grid-column: 2; color: var(--muted); }
+  td.det { grid-row: 4; grid-column: 1 / 3; }
+  td.det:empty { display: none; }
+  tbody td[colspan] { grid-column: 1 / 3; }
+}
+</style></head><body><main>
+<header>
+  <h1 data-i18n="title">Events</h1>
+  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.settings">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a class="on" href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a href="/settings" data-i18n="nav.app">Settings</a></nav>
+  <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
+</header>
+<div class="status" id="status" data-i18n="loading">Loading…</div>
+
+<div class="tabs"><span class="range" id="kind" role="group"><button data-k="writes" data-i18n="tab.writes">Writes</button><button data-k="alarms" data-i18n="tab.alarms">Alarms</button></span></div>
+
+<div class="tools">
+  <label><span data-i18n="period">Period</span> <select id="period">
+    <option value="86400" data-i18n="p.day">Last 24 hours</option>
+    <option value="604800" data-i18n="p.week">Last 7 days</option>
+    <option value="2592000" data-i18n="p.month">Last 30 days</option>
+    <option value="31536000" data-i18n="p.year">Last 12 months</option>
+    <option value="0" data-i18n="p.all">Everything</option>
+  </select></label>
+  <label class="w"><span data-i18n="source">Source</span> <select id="source">
+    <option value="" data-i18n="all">All</option>
+    <option value="web" data-i18n="src.web">Web UI</option>
+    <option value="mqtt" data-i18n="src.mqtt">Home Assistant</option>
+    <option value="cloud" data-i18n="src.cloud">Cloud</option>
+    <option value="controller" data-i18n="src.controller">At the boiler</option>
+    <option value="local" data-i18n="src.local">This server (clock)</option>
+  </select></label>
+  <label class="w"><input type="checkbox" id="results" checked> <span data-i18n="onlyresults">Only results</span></label>
+  <label class="w"><input type="checkbox" id="clock"> <span data-i18n="showclock">Clock syncs</span></label>
+  <input type="search" id="q" data-i18n-ph="search" placeholder="Filter: setting or register" aria-label="Filter">
+  <a id="csv" href="/api/events.csv" data-i18n="csv">Download CSV</a>
+</div>
+
+<div class="wrap"><table>
+<thead id="head"></thead>
+<tbody id="rows"></tbody></table></div>
+<p class="muted" id="note"></p>
+</main>
+<script>
+"use strict";
+const I18N = {
+  en: {
+    "title": "Events", "nav.monitor": "Monitor", "nav.settings": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings", "loading": "Loading…",
+    "tab.writes": "Writes", "tab.alarms": "Alarms", "period": "Period", "p.day": "Last 24 hours", "p.week": "Last 7 days", "p.month": "Last 30 days", "p.year": "Last 12 months", "p.all": "Everything",
+    "source": "Source", "all": "All", "src.web": "Web UI", "src.mqtt": "Home Assistant", "src.cloud": "Cloud", "src.controller": "At the boiler", "src.local": "This server",
+    "onlyresults": "Only results", "showclock": "Clock syncs", "search": "Filter: setting or register", "csv": "Download CSV",
+    "col.time": "Time", "col.setting": "Setting", "col.change": "Change", "col.event": "Event", "col.source": "Source", "col.details": "Details",
+    "col.alarm": "Alarm", "col.state": "State", "col.start": "Started", "col.end": "Acknowledged", "col.seen": "First seen here",
+    "ev.requested": "requested", "ev.sent": "sent", "ev.confirmed": "confirmed", "ev.failed": "failed", "ev.rejected": "rejected", "ev.cancelled": "cancelled", "ev.superseded": "overridden", "ev.replaced": "replaced", "ev.noop": "unchanged", "ev.changed": "changed",
+    "as.active": "active", "as.resetting": "resetting", "as.cleared": "cleared",
+    "clock": "Controller clock", "polls": "{n} polls", "polls.1": "1 poll", "secs": "after {n} s", "reported": "reported {v}", "newvalue": "replaced by {v}",
+    "alarm.code": "Code {c}", "alarm.2": "Boiler overheating", "alarm.139": "Start failure", "alarm.140": "Missing fuel / no fire", "alarm.201": "Burner fan damaged", "alarm.203": "Oxygen level very low",
+    "st.writes": "{n} write events shown", "st.alarms": "{n} alarms shown", "st.active": "{n} active", "st.total": "{w} write events and {a} alarms recorded",
+    "unreachable": "Not reachable ({e})", "none": "Nothing in this period.", "nomatch": "Nothing matches the filter.",
+    "note.writes": "Every write to the controller: from this web UI, from Home Assistant and from the cloud app, plus settings changed at the boiler itself (seen as a change without any write). \"Only results\" hides the steps in between and shows what happened to each write. Times in your browser's time zone. Kept without a time limit.",
+    "note.alarms": "Every alarm of the controller's alarm list, kept after the controller drops it from its list of 20. Started and acknowledged times come from the controller's clock; \"first seen here\" is this server's time. Kept without a time limit.",
+  },
+  de: {
+    "title": "Ereignisse", "nav.monitor": "Monitor", "nav.settings": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen", "loading": "Lädt…",
+    "tab.writes": "Schreibvorgänge", "tab.alarms": "Alarme", "period": "Zeitraum", "p.day": "Letzte 24 Stunden", "p.week": "Letzte 7 Tage", "p.month": "Letzte 30 Tage", "p.year": "Letzte 12 Monate", "p.all": "Alles",
+    "source": "Quelle", "all": "Alle", "src.web": "Web-Oberfläche", "src.mqtt": "Home Assistant", "src.cloud": "Cloud", "src.controller": "Am Kessel", "src.local": "Dieser Server",
+    "onlyresults": "Nur Ergebnisse", "showclock": "Uhrzeit-Abgleiche", "search": "Filter: Einstellung oder Register", "csv": "CSV herunterladen",
+    "col.time": "Zeit", "col.setting": "Einstellung", "col.change": "Änderung", "col.event": "Ereignis", "col.source": "Quelle", "col.details": "Details",
+    "col.alarm": "Alarm", "col.state": "Zustand", "col.start": "Beginn", "col.end": "Bestätigt", "col.seen": "Hier zuerst gesehen",
+    "ev.requested": "angefordert", "ev.sent": "gesendet", "ev.confirmed": "bestätigt", "ev.failed": "fehlgeschlagen", "ev.rejected": "abgelehnt", "ev.cancelled": "abgebrochen", "ev.superseded": "überschrieben", "ev.replaced": "ersetzt", "ev.noop": "unverändert", "ev.changed": "geändert",
+    "as.active": "aktiv", "as.resetting": "wird zurückgesetzt", "as.cleared": "behoben",
+    "clock": "Regler-Uhr", "polls": "{n} Abfragen", "polls.1": "1 Abfrage", "secs": "nach {n} s", "reported": "gemeldet {v}", "newvalue": "ersetzt durch {v}",
+    "alarm.code": "Code {c}", "alarm.2": "Überhitzung des Kessels", "alarm.139": "Fehler beim Starten", "alarm.140": "Brennstoffmangel / Feuermangel", "alarm.201": "Beschädigung des Brennergebläses", "alarm.203": "Sauerstoffgehalt sehr niedrig",
+    "st.writes": "{n} Schreib-Ereignisse angezeigt", "st.alarms": "{n} Alarme angezeigt", "st.active": "{n} aktiv", "st.total": "{w} Schreib-Ereignisse und {a} Alarme gespeichert",
+    "unreachable": "Nicht erreichbar ({e})", "none": "Nichts in diesem Zeitraum.", "nomatch": "Nichts passt zum Filter.",
+    "note.writes": "Jeder Schreibvorgang zum Regler: aus dieser Web-Oberfläche, aus Home Assistant und aus der Cloud-App, dazu Einstellungen, die am Kessel selbst geändert wurden (erkannt als Änderung ohne Schreibvorgang). „Nur Ergebnisse“ blendet die Zwischenschritte aus und zeigt, was aus jedem Schreibvorgang wurde. Zeiten in der Zeitzone des Browsers. Ohne Zeitlimit gespeichert.",
+    "note.alarms": "Jeder Alarm aus der Alarmliste des Reglers, auch nachdem der Regler ihn aus seiner Liste der letzten 20 entfernt hat. Beginn und Bestätigung stammen von der Uhr des Reglers; „hier zuerst gesehen“ ist die Zeit dieses Servers. Ohne Zeitlimit gespeichert.",
+  },
+};
+// Events that end a write; "Only results" hides the steps in between.
+const RESULTS = new Set(["confirmed", "failed", "rejected", "cancelled", "superseded", "noop", "changed"]);
+
+let lang = "";
+try { lang = localStorage.getItem("estyma-lang") || ""; } catch (e) {}
+if (!I18N[lang]) lang = (navigator.languages || [navigator.language || "en"]).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => I18N[l]) || "en";
+const T = (key, vars) => {
+  let s = I18N[lang][key] ?? I18N.en[key] ?? key;
+  for (const [k, v] of Object.entries(vars || {})) s = s.replace("{" + k + "}", v);
+  return s;
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const when = (t) => new Date(t * 1000).toLocaleString(lang, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+// Controller clock times are local time stored as if UTC.
+const ctime = (t) => t ? new Date(t * 1000).toLocaleString(lang, { timeZone: "UTC", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+
+let kind = "writes", data = null, error = null;
+
+function query(csv) {
+  const p = new URLSearchParams({ kind, limit: "5000" });
+  const span = +$("period").value;
+  if (span) p.set("since", String(Math.floor(Date.now() / 1000) - span));
+  if (kind === "writes" && $("source").value) p.set("source", $("source").value);
+  return (csv ? "/api/events.csv?" : "/api/events?") + p;
+}
+
+function settingName(r) {
+  if (r.key === "clock") return T("clock");
+  const l = lang === "de" ? (r.label_de || r.label) : r.label;
+  return l || r.key;
+}
+
+function valueText(r, k) {
+  const v = r[k + "_text"];
+  if (v == null) return null;
+  return r.key === "clock" ? ctime(+v) : v;
+}
+
+function details(r) {
+  const out = [];
+  if (r.polls) out.push(r.polls === 1 ? T("polls.1") : T("polls", { n: r.polls }));
+  if (r.seconds != null) out.push(T("secs", { n: Math.round(r.seconds) }));
+  if (r.reported != null) out.push(T("reported", { v: r.reported }));
+  if (r.new_value != null) out.push(T("newvalue", { v: r.new_value }));
+  if (r.reason) out.push(r.reason);
+  return out.join(" · ");
+}
+
+function alarmText(a) {
+  const k = "alarm." + a.code;
+  return (I18N[lang][k] || I18N.en[k] ? T(k) + " · " : (a.text ? a.text + " · " : "")) + T("alarm.code", { c: a.code });
+}
+
+function render() {
+  for (const b of $("kind").children) b.classList.toggle("on", b.dataset.k === kind);
+  document.querySelectorAll(".w").forEach((el) => { el.hidden = kind !== "writes"; });
+  $("q").hidden = kind !== "writes";
+  $("csv").href = query(true);
+  $("note").textContent = T("note." + kind);
+  if (kind === "writes") {
+    $("head").innerHTML = `<tr><th>${esc(T("col.time"))}</th><th>${esc(T("col.setting"))}</th><th>${esc(T("col.change"))}</th><th>${esc(T("col.event"))}</th><th>${esc(T("col.source"))}</th><th>${esc(T("col.details"))}</th></tr>`;
+  } else {
+    $("head").innerHTML = `<tr><th>${esc(T("col.alarm"))}</th><th>${esc(T("col.state"))}</th><th>${esc(T("col.start"))}</th><th>${esc(T("col.end"))}</th><th>${esc(T("col.seen"))}</th></tr>`;
+  }
+  if (error) { $("status").textContent = T("unreachable", { e: error }); return; }
+  if (!data || data.kind !== kind) { $("status").textContent = T("loading"); $("rows").innerHTML = ""; return; }
+  const total = T("st.total", { w: data.status.writes, a: data.status.alarms });
+  if (kind === "writes") {
+    const q = $("q").value.trim().toLowerCase();
+    const rows = data.rows.filter((r) =>
+      (!$("results").checked || RESULTS.has(r.event) || r.key === "clock")
+      && ($("clock").checked || r.key !== "clock")
+      && (!q || [r.key, r.label, r.label_de, r.reg != null ? r.reg + "," + r.idx : ""].some((s) => s && String(s).toLowerCase().includes(q))));
+    $("status").textContent = T("st.writes", { n: rows.length }) + " · " + total;
+    $("rows").innerHTML = rows.length ? rows.map((r) => {
+      const nv = valueText(r, "value"), ov = valueText(r, "old");
+      const chg = ov != null && nv != null && ov !== nv ? `${esc(ov)} <span class="arrow">→</span> ${esc(nv)}` : esc(nv ?? "");
+      const reg = r.reg != null ? `<div class="sub">${r.reg},${r.idx}</div>` : "";
+      return `<tr><td class="when">${esc(when(r.t))}</td><td class="what">${esc(settingName(r))}${reg}</td><td class="chg">${chg}</td>`
+        + `<td class="ev"><span class="pill ${esc(r.event)}">${esc(T("ev." + r.event))}</span></td>`
+        + `<td class="src">${esc(r.source ? T("src." + r.source) : "")}</td><td class="det">${esc(details(r))}</td></tr>`;
+    }).join("") : `<tr><td colspan="6" class="muted">${esc(T(data.rows.length ? "nomatch" : "none"))}</td></tr>`;
+  } else {
+    const active = data.rows.filter((a) => a.active).length;
+    $("status").textContent = T("st.alarms", { n: data.rows.length }) + (active ? " · " + T("st.active", { n: active }) : "") + " · " + total;
+    $("rows").innerHTML = data.rows.length ? data.rows.map((a) =>
+      `<tr><td class="what">${esc(alarmText(a))}</td><td class="ev"><span class="pill ${esc(a.active ? "active" : (a.state || "cleared"))}">${esc(T("as." + (a.active ? "active" : (a.state || "cleared"))))}</span></td>`
+      + `<td class="chg">${esc(ctime(a.start))}</td><td class="when">${esc(ctime(a.end))}</td><td class="src">${esc(a.first_seen ? when(a.first_seen) : "–")}</td></tr>`).join("")
+      : `<tr><td colspan="5" class="muted">${esc(T("none"))}</td></tr>`;
+  }
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = T(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = T(el.dataset.i18nPh); });
+  for (const b of $("lang").children) b.classList.toggle("on", b.dataset.l === lang);
+  render();
+}
+
+async function refresh() {
+  try {
+    const r = await fetch(query(false), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    data = await r.json(); error = null;
+  } catch (e) { error = e.message || String(e); }
+  render();
+}
+
+$("lang").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || b.dataset.l === lang) return;
+  lang = b.dataset.l;
+  try { localStorage.setItem("estyma-lang", lang); } catch (err) {}
+  applyLang();
+});
+$("kind").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || b.dataset.k === kind) return;
+  kind = b.dataset.k; data = null;
+  if (location.hash !== "#" + kind) history.replaceState(null, "", "#" + kind);
+  render(); refresh();
+});
+for (const id of ["period", "source"]) $(id).addEventListener("change", () => { data = null; render(); refresh(); });
+for (const id of ["results", "clock", "q"]) $(id).addEventListener("input", render);
+if (location.hash === "#alarms") kind = "alarms";
+window.addEventListener("hashchange", () => {
+  const k = location.hash === "#alarms" ? "alarms" : "writes";
+  if (k !== kind) { kind = k; data = null; render(); refresh(); }
+});
+applyLang();
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body></html>

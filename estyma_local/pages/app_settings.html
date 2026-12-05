@@ -55,7 +55,7 @@ code { font-size: .85em; }
 </style></head><body><main>
 <header>
   <h1 data-i18n="title">Settings</h1>
-  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.heating">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a class="on" href="/settings" data-i18n="nav.app">Settings</a></nav>
+  <nav><a href="/" data-i18n="nav.monitor">Monitor</a><a href="/heating" data-i18n="nav.heating">Heating settings</a><a href="/batches" data-i18n="nav.batches">Pellet batches</a><a href="/events" data-i18n="nav.events">Events</a><a href="/registers" data-i18n="nav.registers">Registers</a><a href="/logs" data-i18n="nav.logs">Logs</a><a class="on" href="/settings" data-i18n="nav.app">Settings</a></nav>
   <span class="range" id="lang" role="group" aria-label="Language"><button data-l="en" lang="en">EN</button><button data-l="de" lang="de">DE</button></span>
 </header>
 <p class="intro" data-i18n="intro">Settings of this app. The heating controller's own settings are on the "Heating settings" page.</p>
@@ -87,7 +87,7 @@ code { font-size: .85em; }
 
 <div class="card">
   <div class="row">
-    <div class="what"><b data-i18n="rl.name">Keep raw traffic logs (debugging)</b><span class="sub" data-i18n="rl.sub">Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour. Only needed to debug or to decode new registers.</span></div>
+    <div class="what"><b data-i18n="rl.name">Keep raw traffic logs (debugging)</b><span class="sub" data-i18n="rl.sub">Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour, and every write step to writes-*.jsonl. Only needed to debug or to decode new registers.</span></div>
     <button class="btn" id="rl-toggle" type="button" disabled></button>
   </div>
   <div class="row sub-row">
@@ -105,7 +105,7 @@ code { font-size: .85em; }
 "use strict";
 const I18N = {
   en: {
-    "title": "Settings", "nav.monitor": "Monitor", "nav.heating": "Heating settings", "nav.batches": "Pellet batches", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings",
+    "title": "Settings", "nav.monitor": "Monitor", "nav.heating": "Heating settings", "nav.batches": "Pellet batches", "nav.events": "Events", "nav.registers": "Registers", "nav.logs": "Logs", "nav.app": "Settings",
     "loading": "Loading…", "unreachable": "Not reachable ({e})",
     "intro": "Settings of this app. The heating controller's own settings are on the \"Heating settings\" page.",
     "cl.name": "Poll the Estyma cloud", "cl.sub": "Reads the values the cloud shows, to compare them with the local ones.",
@@ -131,7 +131,7 @@ const I18N = {
     "lr.needauth": "Only the admin login can change this",
     "lr.unavailable": "Not available: auto delete did not start (see the container log).",
     "lr.about": "Old logs are checked right after a change and then every hour. This applies to exchanges-*, cloud-* and writes-*.jsonl (and .jsonl.gz); state.json, registers.json and history.sqlite3 are never deleted.",
-    "rl.name": "Keep raw traffic logs (debugging)", "rl.sub": "Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour. Only needed to debug or to decode new registers.",
+    "rl.name": "Keep raw traffic logs (debugging)", "rl.sub": "Writes every exchange between the controller and the cloud to exchanges-*.jsonl, gzipped every hour, and every write step to writes-*.jsonl. Only needed to debug or to decode new registers.",
     "rl.about": "The history of all register values is kept in history.sqlite3 either way (only the values that changed, about 0.5 MB a day); the monitor refills its charts from it after a restart. Raw logs take about 0.6 MB a day.",
     "rl.on": "Switch on", "rl.off": "Switch off", "rl.s.on": "On", "rl.s.off": "Off, only the history is kept",
     "rl.files": "{n} raw log files, {size}", "rl.hist": "history: {size} since {since}", "rl.histerr": "history problem: {e}",
@@ -141,7 +141,7 @@ const I18N = {
     "ago.s": "{n} s ago", "ago.min": "{n} min ago", "ago.h": "{n} h ago", "ago.d": "{n} d ago",
   },
   de: {
-    "title": "Einstellungen", "nav.monitor": "Monitor", "nav.heating": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen",
+    "title": "Einstellungen", "nav.monitor": "Monitor", "nav.heating": "Heizungseinstellungen", "nav.batches": "Pelletchargen", "nav.events": "Ereignisse", "nav.registers": "Register", "nav.logs": "Logs", "nav.app": "Einstellungen",
     "loading": "Lädt…", "unreachable": "Nicht erreichbar ({e})",
     "intro": "Einstellungen dieser App. Die Einstellungen des Heizungsreglers selbst stehen auf der Seite \"Heizungseinstellungen\".",
     "cl.name": "Estyma-Cloud abfragen", "cl.sub": "Liest die Werte, die die Cloud anzeigt, um sie mit den lokalen zu vergleichen.",
@@ -167,7 +167,7 @@ const I18N = {
     "lr.needauth": "Nur mit der Admin-Anmeldung änderbar",
     "lr.unavailable": "Nicht verfügbar: Das automatische Löschen ist nicht gestartet (siehe Container-Log).",
     "lr.about": "Alte Logs werden direkt nach einer Änderung und dann stündlich geprüft. Gilt für exchanges-*, cloud-* und writes-*.jsonl (und .jsonl.gz); state.json, registers.json und history.sqlite3 werden nie gelöscht.",
-    "rl.name": "Rohe Verkehrs-Logs behalten (Fehlersuche)", "rl.sub": "Schreibt jeden Austausch zwischen Regler und Cloud in exchanges-*.jsonl, stündlich gzip-komprimiert. Nur zur Fehlersuche oder zum Entschlüsseln neuer Register nötig.",
+    "rl.name": "Rohe Verkehrs-Logs behalten (Fehlersuche)", "rl.sub": "Schreibt jeden Austausch zwischen Regler und Cloud in exchanges-*.jsonl, stündlich gzip-komprimiert, und jeden Schreibschritt in writes-*.jsonl. Nur zur Fehlersuche oder zum Entschlüsseln neuer Register nötig.",
     "rl.about": "Der Verlauf aller Registerwerte wird in jedem Fall in history.sqlite3 gespeichert (nur geänderte Werte, etwa 0,5 MB am Tag); der Monitor füllt seine Diagramme nach einem Neustart daraus. Rohe Logs brauchen etwa 0,6 MB am Tag.",
     "rl.on": "Einschalten", "rl.off": "Ausschalten", "rl.s.on": "An", "rl.s.off": "Aus, nur der Verlauf wird gespeichert",
     "rl.files": "{n} rohe Logdateien, {size}", "rl.hist": "Verlauf: {size} seit {since}", "rl.histerr": "Problem mit dem Verlauf: {e}",
