@@ -26,7 +26,7 @@ import time
 import uuid
 from datetime import date
 
-from .controller import WRITABLE
+from .writable import WRITABLE
 from .jsonfile import read_json, write_json
 
 FILE_NAME = "settings-snapshots.json"

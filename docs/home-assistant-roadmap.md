@@ -20,7 +20,7 @@ Done:
   `8197`, heating program `8292`, buffer targets `8468` / `8469`, room
   comfort `8242`, `8264`, the weekly timers `8486..8510` (all 7 days in one
   `ZAPIS`) and air correction `8819` (sent by the local server, including
-  negative values). These are marked `tested` in `controller.py`.
+  negative values). These are marked `tested` in `writable.py`.
 - **Local server core** (phase 2 and 3): `MODE=proxy|hybrid|local`, register
   state, the safe write queue, clock sync, alarm slot tracking, cloud
   mirror, local fallback and a local reply when the cloud is too slow
