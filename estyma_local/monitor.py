@@ -12,7 +12,6 @@ The web UI (web.py) serves the page and ``/api/monitor``.
 from __future__ import annotations
 
 import bisect
-import os
 import sqlite3
 import threading
 import time

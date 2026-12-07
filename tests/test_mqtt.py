@@ -202,6 +202,7 @@ class DiscoveryTest(unittest.TestCase):
         # Read-only: no command topics.
         self.assertFalse(any("command_topic" in p for _, p in cfgs))
 
+    @unittest.skipUnless(mqtt, "needs paho-mqtt")
     def test_control_configs(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
@@ -238,6 +239,7 @@ class DiscoveryTest(unittest.TestCase):
         self.assertIsNone(MP.from_env(None, {}))
 
 
+@unittest.skipUnless(mqtt, "needs paho-mqtt")
 class CommandTest(unittest.TestCase):
     """Commands without a broker: the publisher's results are collected."""
 
