@@ -2,7 +2,7 @@
 settings, saved settings per pellet batch, app settings and log downloads, plus the JSON API behind them.
 
 Every page and API call is one entry in ``WebHandler.GET`` / ``POST``; the
-HTML pages are in ``pages/``. Runs in the server process on its own port,
+HTML pages are in ``pages/``, their shared parts in layout.py. Runs in the server process on its own port,
 never on the proxy port. Files are only served from directly inside LOG_DIR.
 
 Login (auth.py): every page and API call needs a logged-in user, except
@@ -33,6 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import auth as A
 from .batches import CURRENCY, KEEP, SnapshotError
 from .controller import WriteError
+from . import layout
 from .version import REVISION, VERSION, add_footer, footer_html
 
 # Sent with every response: no framing, no MIME sniffing, no referrer to
@@ -49,72 +50,6 @@ VIEWER_POSTS = {"/api/read-settings"}
 STARTED = time.time()
 PAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pages")
 
-PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Estyma logs</title>
-<style>
- body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 52rem; padding: 0 1rem; color: #222; }}
- h1 {{ font-size: 1.4rem; }}
- table {{ border-collapse: collapse; width: 100%; }}
- th, td {{ text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #ddd; }}
- td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
- a.button, button {{ display: inline-block; margin: .5rem .4rem 1rem 0; padding: .4rem .8rem; background: #2563eb; color: #fff; border: 0; border-radius: 4px; text-decoration: none; font: inherit; cursor: pointer; }}
- button.del {{ background: none; color: #c62828; border: 1px solid currentColor; padding: .15rem .55rem; margin: 0; font-size: .85rem; }}
- button.delall {{ background: #c62828; }}
- button:disabled {{ opacity: .45; cursor: not-allowed; }}
- #msg {{ color: #c62828; min-height: 1.2em; }}
- .muted {{ color: #666; font-size: .9rem; }}
- @media (prefers-color-scheme: dark) {{ body {{ background: #111; color: #ddd; }} th, td {{ border-color: #333; }} a {{ color: #7aa7ff; }} }}
-</style></head><body>
-<p><a href="/" data-i18n="monitor">Monitor</a> &nbsp; <a href="/heating" data-i18n="settings">Heating settings</a> &nbsp; <a href="/batches" data-i18n="batches">Pellet batches</a> &nbsp; <a href="/events" data-i18n="events">Events</a> &nbsp; <a href="/registers" data-i18n="registers">Registers</a> &nbsp; <b data-i18n="logs">Logs</b> &nbsp; <a href="/settings" data-i18n="app">Settings</a></p>
-<h1 data-i18n="title">Estyma logs</h1>
-<p class="muted"><span data-i18n="files" data-n="{count}">{count} files</span>, {total} <span data-i18n="in">in</span> <code>{logdir}</code></p>
-{zip_link}{delall}
-<p id="msg" class="muted">{delnote}</p>
-<table><thead><tr><th data-i18n="file">File</th><th data-i18n="size">Size</th><th data-i18n="modified">Modified</th><th></th></tr></thead>
-<tbody>{rows}</tbody></table>
-<script>
-// Delete buttons: POST JSON (needs the admin login).
-(function () {{
-  function ask(names) {{
-    var de = document.documentElement.lang === "de";
-    var q = names.length === 1
-      ? (de ? names[0] + " endgültig löschen?" : "Delete " + names[0] + " for good?")
-      : (de ? "Alle " + names.length + " Logdateien endgültig löschen?" : "Delete all " + names.length + " log files for good?");
-    if (!confirm(q)) return;
-    fetch("/api/delete-logs", {{ method: "POST", headers: {{ "Content-Type": "application/json" }}, body: JSON.stringify({{ names: names }}) }})
-      .then(function (r) {{ return r.json(); }})
-      .then(function (j) {{ if (j.ok) location.reload(); else document.getElementById("msg").textContent = j.message; }})
-      .catch(function (e) {{ document.getElementById("msg").textContent = String(e); }});
-  }}
-  document.addEventListener("click", function (e) {{
-    var b = e.target.closest("button[data-del], button.delall");
-    if (!b) return;
-    if (b.dataset.del) return ask([b.dataset.del]);
-    ask(Array.prototype.map.call(document.querySelectorAll("button[data-del]"), function (x) {{ return x.dataset.del; }}));
-  }});
-}})();
-</script>
-<script>
-// Same language choice as the monitor page (stored in this browser).
-(function () {{
-  var de = {{ monitor: "Monitor", settings: "Heizungseinstellungen", batches: "Pelletchargen", events: "Ereignisse", registers: "Register", logs: "Logs", app: "Einstellungen", title: "Estyma-Logs", files: "{{n}} Dateien", "in": "in",
-    file: "Datei", size: "Größe", modified: "Geändert", nologs: "Noch keine Logs.", zip: "Alle herunterladen (zip)",
-    del: "Löschen", delall: "Alle Logs löschen", needauth: "Zum Löschen als Admin anmelden." }};
-  var lang = "";
-  try {{ lang = localStorage.getItem("estyma-lang") || ""; }} catch (e) {{}}
-  if (!lang) lang = String((navigator.languages || [navigator.language || "en"])[0]).slice(0, 2).toLowerCase();
-  if (lang !== "de") return;
-  document.documentElement.lang = "de";
-  document.querySelectorAll("[data-i18n]").forEach(function (el) {{
-    var t = de[el.dataset.i18n];
-    if (t) el.textContent = t.replace("{{n}}", el.dataset.n || "");
-  }});
-}})();
-</script>
-</body></html>
-"""
 
 
 def human_size(n: int) -> str:
@@ -416,19 +351,19 @@ class WebHandler(BaseHTTPRequestHandler):
     # -- GET handlers -------------------------------------------------------
 
     def _home(self, _query):
-        return self._page("monitor.html") if self.monitor else self._index()
+        return self._page("monitor.html", "/") if self.monitor else self._index()
 
     def _registers_page(self, _query):
-        self._page("registers.html")
+        self._page("registers.html", "/registers")
 
     def _heating_page(self, _query):
-        self._page("settings.html")
+        self._page("settings.html", "/heating")
 
     def _batches_page(self, _query):
-        self._page("batches.html")
+        self._page("batches.html", "/batches")
 
     def _events_page(self, _query):
-        self._page("events.html")
+        self._page("events.html", "/events")
 
     def _event_rows(self, query: str):
         """(kind, rows) for /api/events and its CSV, from the query string."""
@@ -485,7 +420,7 @@ class WebHandler(BaseHTTPRequestHandler):
                    [("Content-Disposition", f'attachment; filename="{name}"')])
 
     def _app_settings_page(self, _query):
-        self._page("app_settings.html")
+        self._page("app_settings.html", "/settings")
 
     def _api_monitor(self, query: str):
         try:
@@ -673,18 +608,22 @@ class WebHandler(BaseHTTPRequestHandler):
             for n, s, m in files
         ) or '<tr><td colspan="4" class="muted" data-i18n="nologs">No logs yet.</td></tr>'
         deletable = any(is_log(n) for n, _, _ in files)
-        body = PAGE.format(
-            delall=('<button class="delall" data-i18n="delall"%s>Delete all logs</button>'
-                    % ("" if self.auth else " disabled")) if deletable else "",
-            delnote=('' if self.auth or not deletable else
-                     '<span data-i18n="needauth">Log in as the admin to delete files.</span>'),
-            count=len(files),
-            total=human_size(sum(s for _, s, _ in files)),
-            logdir=html.escape(self.log_dir),
-            zip_link=('<a class="button" href="/all.zip" data-i18n="zip">Download all (zip)</a>'
-                      if files and (self.authn is None or self.auth) else ""),
-            rows=rows,
-        ).encode()
+        fill = {
+            "delall": ('<button class="delall" data-i18n="delall"%s>Delete all logs</button>'
+                       % ("" if self.auth else " disabled")) if deletable else "",
+            "delnote": ('' if self.auth or not deletable else
+                        '<span data-i18n="needauth">Log in as the admin to delete files.</span>'),
+            "count": str(len(files)),
+            "total": human_size(sum(s for _, s, _ in files)),
+            "logdir": html.escape(self.log_dir),
+            "zip_link": ('<a class="button" href="/all.zip" data-i18n="zip">Download all (zip)</a>'
+                         if files and (self.authn is None or self.auth) else ""),
+            "rows": rows,
+        }
+        page = layout.render(layout.read_page("logs.html"), "/logs")
+        for key, value in fill.items():
+            page = page.replace(f"@@{key}@@", value)
+        body = page.encode()
         self._send(200, add_footer(body, self._footer()), "text/html; charset=utf-8")
 
     def _del_button(self, name: str) -> str:
@@ -716,9 +655,9 @@ class WebHandler(BaseHTTPRequestHandler):
         self._json(200 if not errors else 409,
                    {"ok": not errors, "deleted": deleted, "message": "; ".join(errors) or "deleted"})
 
-    def _page(self, name: str):
-        with open(os.path.join(PAGES, name), "rb") as fh:
-            self._send(200, add_footer(fh.read(), self._footer()), "text/html; charset=utf-8")
+    def _page(self, name: str, current: str):
+        body = layout.render_file(name, current)
+        self._send(200, add_footer(body, self._footer()), "text/html; charset=utf-8")
 
     def _file(self, name: str):
         # Only plain file names directly inside LOG_DIR.
