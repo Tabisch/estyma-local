@@ -7,7 +7,7 @@ import unittest
 from estyma_local import app
 from estyma_local import catalog as C
 from estyma_local import config as K
-from estyma_local import controller
+from estyma_local import writable
 from estyma_local import gendocs
 from estyma_local import monitor
 
@@ -78,7 +78,7 @@ class CatalogTest(unittest.TestCase):
             self.assertIsNotNone(C.get(reg).plausible or C.get(reg).range, f"{key}: no valid range")
 
     def test_settings_ranges_within_catalog(self):
-        for w in controller.WRITABLE.values():
+        for w in writable.WRITABLE.values():
             r = C.get(w.reg)
             if r.range:
                 lo, hi = (round(v * r.scale) for v in r.range)

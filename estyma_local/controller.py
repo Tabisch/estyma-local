@@ -15,7 +15,7 @@ heating controller:
 Safety rules (see docs/home-assistant-roadmap.md, "Writes, setpoints and
 safety"):
 
-1. Only registers in ``WRITABLE`` can be written, with fixed value ranges
+1. Only registers in ``WRITABLE`` (writable.py) can be written, with fixed value ranges
    intersected with the controller's own min/max.
 2. Writes are off unless ``WRITES_ENABLED=1``; on/off needs in addition
    ``ALLOW_POWER_WRITES=1``.
@@ -43,9 +43,10 @@ from datetime import datetime, timezone
 
 from .jsonfile import read_json, write_json
 from . import protocol as P
-from . import catalog as Cat
 from . import decode as D
-from . import registers as R
+from .timers import DAY_KEYS, TIMER_ALL, parse_timer_text
+from .writable import (BY_REG, GROUPS, SETTINGS_READS, SETTINGS_VALUES, TIMER_KEYS, WRITABLE,
+                       Writable)
 
 # --------------------------------------------------------------------------
 # Register model
@@ -55,235 +56,6 @@ BURNER_STATE = (8199, 1)
 BURNER_STATE_ERROR = 10
 
 
-# Weekly timer: one 24-bit mask per day, bit i = comfort in hour i.
-TIMER_ALL = 0xFFFFFF
-DAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-
-
-def timer_text(mask: int | None) -> str | None:
-    """Comfort hours of a day mask as ranges, end hour exclusive:
-    0x3FFFC0 -> "06-22", two ranges -> "06-09,16-22", none -> ""."""
-    if mask is None:
-        return None
-    out, h = [], 0
-    while h < 24:
-        if mask >> h & 1:
-            start = h
-            while h < 24 and mask >> h & 1:
-                h += 1
-            out.append(f"{start:02d}-{h:02d}")
-        else:
-            h += 1
-    return ",".join(out)
-
-
-def parse_timer_text(text: str) -> int:
-    """Inverse of ``timer_text``; accepts "6-22", "06:00-22:00", spaces,
-    "" / "none" for no comfort hours. Raises ValueError."""
-    text = (text or "").strip().lower()
-    if text in ("", "none", "-"):
-        return 0
-    mask = 0
-    for part in text.replace(";", ",").split(","):
-        part = part.strip()
-        if not part:
-            continue
-        bits = part.split("-")
-        if len(bits) != 2:
-            raise ValueError(f"{part!r}: use start-end hours, e.g. 06-22")
-        hours = []
-        for b in bits:
-            b = b.strip()
-            if b.endswith(":00"):
-                b = b[:-3]
-            if not b.isdigit():
-                raise ValueError(f"{part!r}: hours must be whole numbers 0..24")
-            hours.append(int(b))
-        start, end = hours
-        if not (0 <= start < end <= 24):
-            raise ValueError(f"{part!r}: start must be before end, both within 0..24")
-        for h in range(start, end):
-            mask |= 1 << h
-    return mask
-
-
-# Bit helpers live in decode.py (the one place that decides what a
-# corrupted read is); kept importable from here.
-from .decode import flag_value, low8, low16, signed16  # noqa: E402,F401
-
-
-@dataclass(frozen=True)
-class Writable:
-    key: str
-    label: str
-    reg: int
-    idx: int
-    kind: str                 # "int", "bool", "enum" or "mask" (weekly timer day)
-    lo: int                   # local hard limits in raw units (always applied)
-    hi: int
-    power: bool = False       # needs ALLOW_POWER_WRITES
-    limit_regs: tuple | None = None  # (min reg, max reg) reported by the controller
-    unit: str = ""
-    label_de: str = ""
-    decode: str = "u16"       # how a report reads back: "u16", "u8", "s16"
-    scale: int = 1            # shown value = raw / scale
-    tested: bool = False      # write seen working on the real controller
-    group: str = ""           # settings page section
-    options: dict | None = None  # enum: raw -> (en, de)
-    conf: str = "confirmed"   # how sure the register mapping is
-    main: bool = False        # shown in the monitor page's control panel
-
-    def readback(self, raw: int | None) -> int | None:
-        if raw is None:
-            return None
-        if self.kind == "bool":
-            return flag_value(raw)
-        if self.kind == "mask":   # 24 hour bits; anything above is a corrupted read
-            return raw if 0 <= raw <= TIMER_ALL else None
-        if self.decode == "u8":
-            return low8(raw)
-        if self.decode == "s16":
-            return signed16(raw)
-        return low16(raw)
-
-    def to_raw(self, value: int) -> int:
-        """Value as sent in ``ZAPIS``: negative signed 16-bit values go out in
-        two's complement, the way the controller reports them (-10 -> 65526,
-        also its own 8819 minimum, seen 2026-11-24)."""
-        if self.decode == "s16" and value < 0:
-            return value & 0xFFFF
-        return value
-
-    def show(self, raw: int | None):
-        """Raw (write units) -> shown value."""
-        if raw is None:
-            return None
-        return raw / self.scale if self.scale != 1 else raw
-
-    def num(self, raw: int) -> str:
-        return f"{raw / self.scale:.1f}" if self.scale != 1 else str(raw)
-
-    def fmt(self, raw: int | None) -> str:
-        if raw is None:
-            return "?"
-        if self.kind == "mask":
-            return timer_text(raw)
-        if self.options and raw in self.options:
-            return self.options[raw][0]
-        return f"{self.num(raw)} {self.unit}".strip()
-
-
-def _setting(key, reg, group, lo=None, hi=None, *, kind="int", limits=True, options=None,
-             tested=False, **kw) -> Writable:
-    """A settings page entry; labels, decoding, unit, scale, confidence and the
-    allowed range come from catalog.py.
-
-    ``lo``/``hi`` (shown units, e.g. 5.0..15.0 %) narrow the catalog range;
-    enums default to their value names. Stored in raw units.
-    ``limits``: the controller also reports min/max as index 3/4.
-    """
-    r = Cat.get(reg)
-    if options is None:
-        options = r.values
-    if r.range:
-        lo = r.range[0] if lo is None else lo
-        hi = r.range[1] if hi is None else hi
-    elif options:
-        lo = min(options) if lo is None else lo
-        hi = max(options) if hi is None else hi
-    if lo is None or hi is None:
-        raise ValueError(f"setting {key}: register {reg} has no range in catalog.py")
-    decode = {"u8/10": "u8", "u16/10": "u16", "d10": "u16", "x1": "u16"}.get(r.decode, r.decode)
-    s = r.scale
-    return Writable(key, kw.pop("label", r.label), reg, 1, kind, round(lo * s), round(hi * s),
-                    limit_regs=((reg, 3), (reg, 4)) if limits else None, unit=r.unit,
-                    label_de=kw.pop("label_de", r.label_de), decode=decode, scale=s, tested=tested,
-                    group=group, options=options, conf=r.conf, **kw)
-
-
-# Settings page sections, in order: key -> (English, German).
-GROUPS = {
-    "user": ("User settings", "Benutzereinstellungen"),
-    "boiler": ("Boiler", "Kessel"),
-    "burner": ("Burner", "Brenner"),
-    "circuit1": ("Heating circuit 1 (CO1)", "Heizkreis 1 (CO1)"),
-    "circuit2": ("Heating circuit 2 (CO2)", "Heizkreis 2 (CO2)"),
-}
-
-# Ranges are the ones the cloud panels offer (docs/registers.md). Only 8195,
-# 8197 (2026-11-08), 8292 (2026-11-16) and 8468, 8469, 8242, 8264
-# (2026-11-17) were seen being written by the cloud and taking effect, 8819
-# (2026-11-24, 5, -5 and 0) by the local server; every other
-# write is untested and needs ALLOW_UNTESTED_WRITES=1 as well.
-_B = "burner"
-_SETTINGS = [
-    Writable("boiler_on", "Boiler on", 8197, 1, "bool", 0, 1, power=True, label_de="Kessel an",
-             tested=True, group="user", options=R.VALUES[8197], main=True),
-    _setting("boiler_target", 8195, "user", tested=True, main=True, label="Boiler target"),
-    _setting("boiler_mode", 8194, "user", kind="enum", limits=False),
-    _setting("buffer_top_target", 8468, "user", tested=True),
-    _setting("buffer_bottom_target", 8469, "user", tested=True),
-    _setting("room_comfort_1", 8242, "user", tested=True),
-    _setting("room_eco_1", 8264, "user", tested=True),
-    _setting("circuit1_program", 8292, "user", kind="enum", limits=False, tested=True),
-    # Boiler (service panel "Kocioł")
-    _setting("hyst_on", 8712, "boiler"),
-    _setting("hyst_off", 8849, "boiler"),
-    _setting("pump_min_temp", 8711, "boiler"),
-    _setting("pump_overrun", 14088, "boiler"),
-    _setting("return_min_temp", 8556, "boiler"),
-    # Burner (service panel "Palnik"). Air correction is -10..40 %; negative
-    # values are written in two's complement (Writable.to_raw).
-    _setting("air_correction", 8819, _B, tested=True),
-    _setting("power_min", 8816, _B),
-    _setting("power_max", 8817, _B),
-    *[_setting(f"blower_{p}", 8800 + i, _B) for i, p in enumerate((20, 40, 60, 80, 100), 1)],
-    _setting("blower_ignition", 8841, _B),
-    _setting("initial_dose", 8790, _B),
-    _setting("blower_glowing", 14084, _B),
-    _setting("blower_burnout", 12300, _B),
-    _setting("glowing_time", 8848, _B),
-    _setting("burnout_time", 8811, _B),
-    _setting("fuel_glowing", 10650, _B),
-    _setting("feeder_output", 8818, _B),
-    _setting("calorific_value", 8850, _B),
-    _setting("lambda_control", 13829, _B, kind="enum", limits=False),
-    _setting("o2_30", 8526, _B),
-    _setting("o2_100", 8530, _B),
-    _setting("ignition_min_time", 14092, _B),
-    _setting("burner_feeder_pct", 14091, _B),
-    _setting("feeder_period", 14080, _B),
-    _setting("pause_time", 14101, _B),
-    _setting("pause_power", 14102, _B),
-    _setting("pause_blower", 14103, _B),
-    _setting("feed_max", 8791, _B),
-]
-for _c in (1, 2):
-    _g, _o = f"circuit{_c}", _c - 1  # CO2 registers are CO1 + 1
-    _SETTINGS += [
-        _setting(f"co{_c}_mode", 8514 + _o, _g, kind="enum", limits=False),
-        _setting(f"co{_c}_manual_target", 8518 + _o, _g),
-        _setting(f"co{_c}_curve_m20", 8901 + _o, _g),
-        _setting(f"co{_c}_curve_0", 8905 + _o, _g),
-        _setting(f"co{_c}_curve_10", 8909 + _o, _g),
-    ]
-
-# Weekly timer of heating circuit 1, Monday..Sunday (8486 + 4 * day). The
-# cloud writes all 7 days in one ZAPIS (seen 2026-11-16); they are in the
-# normal report, so no extra reads are needed.
-TIMER_GROUP = "timer1"
-TIMER_KEYS = tuple(f"co1_timer_{d}" for d in DAY_KEYS)
-_TIMERS = [Writable(k, Cat.get(r).label, r, 1, "mask", 0, TIMER_ALL, label_de=Cat.get(r).label_de,
-                    tested=True, group=TIMER_GROUP)
-           for k, r in zip(TIMER_KEYS, Cat.WEEKLY_TIMERS)]
-
-WRITABLE = {w.key: w for w in _SETTINGS + _TIMERS}
-
-# Everything the settings page shows, read on demand (index 1 and min/max).
-SETTINGS_READS = [k for w in _SETTINGS if not w.main
-                  for k in [(w.reg, w.idx), *(w.limit_regs or ())]]
-_SETTINGS_VALUES = [(w.reg, w.idx) for w in _SETTINGS if not w.main]
-_BY_REG = {(w.reg, w.idx): w for w in WRITABLE.values()}
 # A cloud write the controller has not reported after this long is logged as
 # failed (the cloud gives up on its own; we only watch).
 CLOUD_WRITE_TIMEOUT = 600
@@ -530,8 +302,8 @@ class Controller:
             for k, raw in regs.items():
                 self.registers[k] = (now, raw)
             if self.settings_sent is not None and regs:
-                got = sum(1 for k in _SETTINGS_VALUES if k in regs)
-                if got >= len(_SETTINGS_VALUES) // 2:
+                got = sum(1 for k in SETTINGS_VALUES if k in regs)
+                if got >= len(SETTINGS_VALUES) // 2:
                     self.settings_read, self.settings_sent = now, None
                     self._settings_tries = 0
                 elif self._settings_tries < 3:
@@ -570,7 +342,7 @@ class Controller:
         """Confirm the cloud's writes the controller now reports."""
         for rk, cw in list(self.cloud_pending.items()):
             raw = regs.get(rk)
-            w = _BY_REG.get(rk)
+            w = BY_REG.get(rk)
             if raw is not None and raw == cw.raw:
                 del self.cloud_pending[rk]
                 if w is not None:
@@ -650,7 +422,7 @@ class Controller:
                     self._cloud_clock_logged = now
                     self._audit("sent", "clock", val, reg=rk, source="cloud")
                 continue
-            w = _BY_REG.get(rk)
+            w = BY_REG.get(rk)
             cw = self.cloud_pending.get(rk)
             if cw is not None and cw.raw == val:
                 cw.polls += 1

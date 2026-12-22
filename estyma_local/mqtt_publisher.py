@@ -60,6 +60,8 @@ from datetime import datetime, timezone
 
 from . import catalog as CAT
 from . import controller as CTL
+from . import timers as TM
+from . import writable as W
 from . import decode as D
 from . import fuel_stats as FS
 from . import monitor as M
@@ -143,11 +145,11 @@ ENTITIES = [
 
 # Settings Home Assistant can change with MQTT_WRITES=1 (all with a write
 # confirmed on the real controller). Without it, or while writes are not
-# allowed, they are read-only sensors. key = controller.WRITABLE key = JSON
+# allowed, they are read-only sensors. key = writable.WRITABLE key = JSON
 # field. Fields: control component, read-only component, name, extra
 # discovery fields, enum values offered (None = all).
 _CFG = {"entity_category": "config"}
-_DAY_NAMES = dict(zip(CTL.DAY_KEYS, ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+_DAY_NAMES = dict(zip(TM.DAY_KEYS, ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
                                      "Saturday", "Sunday")))
 # Comfort hours as ranges, end exclusive: "06-22", "06-09,16-22", "" = eco all day.
 TIMER_PATTERN = r"^$|^none$|^([01]?[0-9]|2[0-4])(:00)?-([01]?[0-9]|2[0-4])(:00)?(, *([01]?[0-9]|2[0-4])(:00)?-([01]?[0-9]|2[0-4])(:00)?)*$"
@@ -168,7 +170,7 @@ CONTROLS = {
         **_TEMP, **_CFG, "suggested_display_precision": 0, "mode": "box"}, None),
     **{k: ("text", "sensor", f"Weekly timer circuit 1, {_DAY_NAMES[d]}",
            dict(_CFG, icon="mdi:calendar-clock", pattern=TIMER_PATTERN, max=64), None)
-       for d, k in zip(CTL.DAY_KEYS, CTL.TIMER_KEYS)},
+       for d, k in zip(TM.DAY_KEYS, W.TIMER_KEYS)},
 }
 # Read-only sensors from the table above that ENTITIES already has.
 _IN_ENTITIES = {"boiler_target", "boiler_on"}
@@ -303,9 +305,9 @@ class StateBuilder:
             for key in CONTROLS:
                 if key in _IN_ENTITIES:
                     continue
-                w = CTL.WRITABLE[key]
+                w = W.WRITABLE[key]
                 if w.kind == "mask":
-                    out[key] = CTL.timer_text(ctl.current(key))
+                    out[key] = TM.timer_text(ctl.current(key))
                     continue
                 v = D.value(w.reg, ctl.raw(w.reg, w.idx))
                 if v is not None and w.options:
@@ -328,7 +330,7 @@ class StateBuilder:
 
 def control_limits(ctl, key: str) -> dict:
     """Discovery fields that follow the controller's own min/max."""
-    w = CTL.WRITABLE[key]
+    w = W.WRITABLE[key]
     lo, hi = ctl.limits(key)
     if w.options:
         allowed = CONTROLS[key][4]
@@ -489,7 +491,7 @@ class MqttPublisher:
             return {}
         out = {}
         for key in CONTROLS:
-            w = CTL.WRITABLE[key]
+            w = W.WRITABLE[key]
             if self.ctl._lock_reason(w, alarm=False) is None:   # alarms are checked per command
                 out[key] = control_limits(self.ctl, key)
         return out
@@ -504,10 +506,10 @@ class MqttPublisher:
 
     def parse_command(self, key: str, payload: str):
         """Command payload -> value for the controller. Raises ValueError."""
-        w = CTL.WRITABLE[key]
+        w = W.WRITABLE[key]
         payload = payload.strip()
         if w.kind == "mask":
-            CTL.parse_timer_text(payload)          # check it here, for a clear message
+            TM.parse_timer_text(payload)          # check it here, for a clear message
             return payload
         if w.kind == "bool":
             p = payload.upper()
@@ -532,7 +534,7 @@ class MqttPublisher:
         allowed = self.controls()
         if key not in allowed:
             reason = ("not a setting that can be changed over MQTT" if key not in CONTROLS
-                      else self.ctl._lock_reason(CTL.WRITABLE[key], alarm=False)
+                      else self.ctl._lock_reason(W.WRITABLE[key], alarm=False)
                       or "not allowed")
             return self._result(key, payload, False, "rejected", reason)
         if (CONTROLS[key][0] == "select"
@@ -553,7 +555,7 @@ class MqttPublisher:
         tick, so a burst from an automation ends with the latest value."""
         with self._cmd_lock:
             cmds, self._cmds = self._cmds, {}
-            timer = {k: cmds.pop(k) for k in list(cmds) if k in CTL.TIMER_KEYS}
+            timer = {k: cmds.pop(k) for k in list(cmds) if k in W.TIMER_KEYS}
             jobs = [(k, (lambda k=k, v=v: self.ctl.request_write(k, v, source="mqtt")), v)
                     for k, v in cmds.items()]
             if timer:

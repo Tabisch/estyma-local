@@ -2,7 +2,8 @@
 settings, saved settings per pellet batch, app settings and log downloads, plus the JSON API behind them.
 
 Every page and API call is one entry in ``WebHandler.GET`` / ``POST``; the
-HTML pages are in ``pages/``, their shared parts in layout.py. Runs in the server process on its own port,
+HTML pages are in ``pages/``, their shared parts in layout.py; the log file
+and events handlers are in web_logs.py and web_events.py. Runs in the server process on its own port,
 never on the proxy port. Files are only served from directly inside LOG_DIR.
 
 Login (auth.py): every page and API call needs a logged-in user, except
@@ -20,20 +21,19 @@ port on your LAN.
 from __future__ import annotations
 
 import html
-import io
 import json
 import os
 import threading
 import time
 import urllib.parse
-import zipfile
-from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import auth as A
 from .batches import CURRENCY, KEEP, SnapshotError
 from .controller import WriteError
 from . import layout
+from .web_events import EventsMixin
+from .web_logs import LogFilesMixin
 from .version import REVISION, VERSION, add_footer, footer_html
 
 # Sent with every response: no framing, no MIME sniffing, no referrer to
@@ -52,17 +52,9 @@ PAGES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pages")
 
 
 
-def human_size(n: int) -> str:
-    size = float(n)
-    for unit in ("B", "KB", "MB", "GB"):
-        if size < 1024 or unit == "GB":
-            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
-        size /= 1024
-    return f"{n} B"
-
-
-class WebHandler(BaseHTTPRequestHandler):
+class WebHandler(LogFilesMixin, EventsMixin, BaseHTTPRequestHandler):
     server_version = "estyma-web"
+    security_headers = SECURITY_HEADERS
     log_dir: str
     authn = None        # auth.Auth; None only in unit tests (read only)
     trust_proxy = False # UI_TRUST_PROXY: client address from X-Forwarded-For
@@ -111,19 +103,6 @@ class WebHandler(BaseHTTPRequestHandler):
 
     def _https(self) -> bool:
         return (self.headers.get("X-Forwarded-Proto") or "").strip().lower() == "https"
-
-    def _files(self):
-        try:
-            names = os.listdir(self.log_dir)
-        except FileNotFoundError:
-            return []
-        out = []
-        for name in names:
-            path = os.path.join(self.log_dir, name)
-            if os.path.isfile(path) and not name.startswith("."):
-                st = os.stat(path)
-                out.append((name, st.st_size, st.st_mtime))
-        return sorted(out, key=lambda f: f[2], reverse=True)
 
     def _send(self, code: int, body: bytes, ctype: str, extra=()):
         self.send_response(code)
@@ -365,60 +344,6 @@ class WebHandler(BaseHTTPRequestHandler):
     def _events_page(self, _query):
         self._page("events.html", "/events")
 
-    def _event_rows(self, query: str):
-        """(kind, rows) for /api/events and its CSV, from the query string."""
-        q = urllib.parse.parse_qs(query)
-        one = lambda k: (q.get(k) or [""])[0].strip() or None  # noqa: E731
-        try:
-            since = float(one("since") or 0)
-            limit = int(one("limit") or 1000)
-        except ValueError:
-            raise ValueError("since and limit must be numbers")
-        kind = one("kind") or "writes"
-        if kind == "alarms":
-            code = one("code")
-            return kind, self.events.alarms(since, int(code) if code and code.isdigit() else None, limit)
-        if kind != "writes":
-            raise ValueError("kind must be writes or alarms")
-        rows = self.events.writes(since, source=one("source"), event=one("event"), key=one("key"),
-                                  limit=limit)
-        return kind, [describe_write(r) for r in rows]
-
-    def _api_events(self, query: str):
-        try:
-            kind, rows = self._event_rows(query)
-        except ValueError as exc:
-            return self._json(400, {"ok": False, "message": str(exc)})
-        self._json(200, {"now": time.time(), "kind": kind, "rows": rows,
-                         "status": self.events.status()})
-
-    def _api_events_csv(self, query: str):
-        import csv
-        try:
-            kind, rows = self._event_rows(query)
-        except ValueError as exc:
-            return self._json(400, {"ok": False, "message": str(exc)})
-        utc = lambda t: "" if t in (None, 0) else datetime.fromtimestamp(t, timezone.utc).replace(tzinfo=None).isoformat(sep=" ", timespec="seconds")  # noqa: E731
-        buf = io.StringIO()
-        out = csv.writer(buf)
-        if kind == "alarms":
-            out.writerow(["start (controller clock)", "code", "text", "state",
-                          "acknowledged (controller clock)", "first seen (UTC)", "cleared seen (UTC)"])
-            for r in rows:
-                out.writerow([utc(r["start"]), r["code"], r["text"] or "", r["state"] or "",
-                              utc(r["end"]), utc(r["first_seen"]), utc(r["cleared_seen"])])
-        else:
-            out.writerow(["time (UTC)", "event", "source", "setting", "register", "value", "old",
-                          "mode", "details"])
-            for r in rows:
-                reg = f"{r['reg']},{r['idx']}" if r.get("reg") is not None else ""
-                out.writerow([utc(r["t"]), r["event"], r.get("source") or "", r.get("label") or r["key"],
-                              reg, r.get("value_text") or "", r.get("old_text") or "",
-                              r.get("mode") or "", r.get("reason") or ""])
-        name = f"estyma-{kind}-{datetime.now():%Y-%m-%d}.csv"
-        self._send(200, buf.getvalue().encode("utf-8"), "text/csv; charset=utf-8",
-                   [("Content-Disposition", f'attachment; filename="{name}"')])
-
     def _app_settings_page(self, _query):
         self._page("app_settings.html", "/settings")
 
@@ -596,132 +521,9 @@ class WebHandler(BaseHTTPRequestHandler):
 
     # -- pages and files ----------------------------------------------------
 
-    def _index(self, _query=None):
-        files = self._files()
-        link = self.authn is None or self.auth   # the viewer may not download logs
-        rows = "".join(
-            (f'<tr><td><a href="/files/{urllib.parse.quote(n)}">{html.escape(n)}</a></td>' if link
-             else f'<tr><td>{html.escape(n)}</td>')
-            + f'<td class="num">{human_size(s)}</td>'
-            f'<td>{datetime.fromtimestamp(m):%Y-%m-%d %H:%M:%S}</td>'
-            f'<td>{self._del_button(n)}</td></tr>'
-            for n, s, m in files
-        ) or '<tr><td colspan="4" class="muted" data-i18n="nologs">No logs yet.</td></tr>'
-        deletable = any(is_log(n) for n, _, _ in files)
-        fill = {
-            "delall": ('<button class="delall" data-i18n="delall"%s>Delete all logs</button>'
-                       % ("" if self.auth else " disabled")) if deletable else "",
-            "delnote": ('' if self.auth or not deletable else
-                        '<span data-i18n="needauth">Log in as the admin to delete files.</span>'),
-            "count": str(len(files)),
-            "total": human_size(sum(s for _, s, _ in files)),
-            "logdir": html.escape(self.log_dir),
-            "zip_link": ('<a class="button" href="/all.zip" data-i18n="zip">Download all (zip)</a>'
-                         if files and (self.authn is None or self.auth) else ""),
-            "rows": rows,
-        }
-        page = layout.render(layout.read_page("logs.html"), "/logs")
-        for key, value in fill.items():
-            page = page.replace(f"@@{key}@@", value)
-        body = page.encode()
-        self._send(200, add_footer(body, self._footer()), "text/html; charset=utf-8")
-
-    def _del_button(self, name: str) -> str:
-        if not is_log(name):
-            return ""  # e.g. state.json is the server's state, not a log
-        dis = "" if self.auth else " disabled"
-        return (f'<button class="del" data-del="{html.escape(name, quote=True)}" '
-                f'data-i18n="del"{dis}>Delete</button>')
-
-    def _delete_logs(self, names) -> None:
-        if not isinstance(names, list) or not names:
-            return self._json(400, {"ok": False, "message": "names must be a non-empty list"})
-        existing = {n for n, _, _ in self._files()}
-        deleted, errors = [], []
-        for name in names:
-            name = str(name)
-            # Only .jsonl(.gz) files directly inside LOG_DIR, never state.json etc.
-            if (not is_log(name) or "/" in name or "\\" in name
-                    or name.startswith(".") or name not in existing):
-                errors.append(f"{name}: not a log file")
-                continue
-            try:
-                os.remove(os.path.join(self.log_dir, name))
-                deleted.append(name)
-            except OSError as exc:
-                errors.append(f"{name}: {exc.strerror}")
-        if deleted:
-            print(f"web UI: deleted {', '.join(deleted)}", flush=True)
-        self._json(200 if not errors else 409,
-                   {"ok": not errors, "deleted": deleted, "message": "; ".join(errors) or "deleted"})
-
     def _page(self, name: str, current: str):
         body = layout.render_file(name, current)
         self._send(200, add_footer(body, self._footer()), "text/html; charset=utf-8")
-
-    def _file(self, name: str):
-        # Only plain file names directly inside LOG_DIR.
-        if not name or "/" in name or "\\" in name or name.startswith("."):
-            return self._send(404, b"not found\n", "text/plain")
-        path = os.path.join(self.log_dir, name)
-        if not os.path.isfile(path):
-            return self._send(404, b"not found\n", "text/plain")
-        size = os.path.getsize(path)
-        self.send_response(200)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(size))
-        self.send_header("Content-Disposition", f'attachment; filename="{name}"')
-        self.send_header("Cache-Control", "no-store")
-        for k, v in SECURITY_HEADERS:
-            self.send_header(k, v)
-        self.end_headers()
-        if self.command == "HEAD":
-            return
-        with open(path, "rb") as fh:
-            # Files may still be growing; send exactly the advertised size.
-            remaining = size
-            while remaining > 0:
-                chunk = fh.read(min(65536, remaining))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                remaining -= len(chunk)
-
-    def _zip(self, _query=None):
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-            for name, _, _ in self._files():
-                zf.write(os.path.join(self.log_dir, name), arcname=name)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        self._send(200, buf.getvalue(), "application/zip",
-                   [("Content-Disposition", f'attachment; filename="estyma-logs-{stamp}.zip"')])
-
-
-def is_log(name: str) -> bool:
-    """A log file the page may delete: .jsonl, or a packed .jsonl.gz."""
-    return name.endswith((".jsonl", ".jsonl.gz"))
-
-
-def describe_write(row: dict) -> dict:
-    """Write log row + label and the values as text, for the events page."""
-    from . import catalog as C
-    from .controller import WRITABLE
-    w = WRITABLE.get(row.get("key"))
-    out = dict(row)
-    if w is not None:
-        out["label"], out["label_de"] = w.label, w.label_de or w.label
-        for k in ("value", "old"):
-            v = row.get(k)
-            out[k + "_text"] = w.fmt(v) if isinstance(v, int) else (None if v is None else str(v))
-        return out
-    reg = C.BY_REG.get(row.get("reg")) if row.get("key") != "clock" else None
-    if reg is not None:
-        out["label"], out["label_de"] = reg.label, reg.label_de
-    for k in ("value", "old"):
-        v = row.get(k)
-        out[k + "_text"] = None if v is None else str(v)
-    return out
-
 
 def start_web(host: str, port: int, log_dir: str,
               user: str | None = None, password: str | None = None,

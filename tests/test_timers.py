@@ -4,8 +4,9 @@ import unittest
 
 from fixtures import P, cloud_reply, report
 
-from estyma_local import controller as C
-from estyma_local.controller import TIMER_KEYS, TooFast, WriteError
+from estyma_local import timers as TM
+from estyma_local.controller import TooFast, WriteError
+from estyma_local.writable import TIMER_KEYS, WRITABLE
 from test_controller import make
 
 DAY = 0x3FFFC0                       # comfort 06-22
@@ -21,21 +22,21 @@ class TextTest(unittest.TestCase):
     def test_round_trip(self):
         for text, mask in [("06-22", DAY), ("", 0), ("00-24", 0xFFFFFF),
                            ("06-09,16-22", 0b1111110000000111000000), ("23-24", 1 << 23)]:
-            self.assertEqual(C.parse_timer_text(text), mask, text)
-            self.assertEqual(C.timer_text(mask), text)
+            self.assertEqual(TM.parse_timer_text(text), mask, text)
+            self.assertEqual(TM.timer_text(mask), text)
 
     def test_lenient_input(self):
-        self.assertEqual(C.parse_timer_text(" 6-22 "), DAY)
-        self.assertEqual(C.parse_timer_text("06:00-22:00"), DAY)
-        self.assertEqual(C.parse_timer_text("none"), 0)
+        self.assertEqual(TM.parse_timer_text(" 6-22 "), DAY)
+        self.assertEqual(TM.parse_timer_text("06:00-22:00"), DAY)
+        self.assertEqual(TM.parse_timer_text("none"), 0)
 
     def test_bad_input(self):
         for bad in ("22-06", "6", "a-b", "0-25", "5-5"):
             with self.assertRaises(ValueError, msg=bad):
-                C.parse_timer_text(bad)
+                TM.parse_timer_text(bad)
 
     def test_glitch_is_not_a_mask(self):
-        w = C.WRITABLE["co1_timer_mon"]
+        w = WRITABLE["co1_timer_mon"]
         self.assertIsNone(w.readback(0x1000000 | DAY))
         self.assertEqual(w.readback(DAY), DAY)
 
@@ -45,7 +46,7 @@ class TimerWriteTest(unittest.TestCase):
         c, clock, _ = make()
         c.observe_report(timer_report())
         new = [DAY] * 7
-        new[0] = C.parse_timer_text("05-22")
+        new[0] = TM.parse_timer_text("05-22")
         res = c.request_timer(new)
         self.assertEqual(res["status"], "pending")
         w = c.next_writes(local_reply=False)
@@ -69,7 +70,7 @@ class TimerWriteTest(unittest.TestCase):
         c.observe_report(timer_report(masks))
         c.request_write("co1_timer_sat", "08-20")
         sent = {r: v for r, _, v in c.next_writes(local_reply=False)}
-        self.assertEqual(sent[8506], C.parse_timer_text("08-20"))
+        self.assertEqual(sent[8506], TM.parse_timer_text("08-20"))
         self.assertEqual(sent[8510], 0)
         self.assertEqual(sent[8486], DAY)
 
@@ -137,7 +138,7 @@ class TimerWriteTest(unittest.TestCase):
         c.request_timer({"wed": 0})
         t = c.settings_snapshot()["timers"]
         self.assertTrue(t["allowed"])
-        self.assertEqual([d["day"] for d in t["days"]], list(C.DAY_KEYS))
+        self.assertEqual([d["day"] for d in t["days"]], list(TM.DAY_KEYS))
         self.assertEqual(t["days"][2]["pending"], 0)
         self.assertEqual(t["days"][0]["value"], DAY)
         # not in the grouped settings (pellet batch saves stay as they are)

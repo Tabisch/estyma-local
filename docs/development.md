@@ -15,7 +15,9 @@ installable (`pip install .`, extras `mqtt` and `cloud`).
 | `estyma_local/jsonfile.py` | Reading and atomic writing of the small JSON state files in `LOG_DIR` |
 | `estyma_local/server.py` | The HTTP server the controller talks to (proxy / hybrid / local) and the exchange log |
 | `estyma_local/protocol.py` | Parsing and building the controller's messages (`ZAPISZ_ODCZYT`, `ZAPIS`, `ODCZYT`) |
-| `estyma_local/controller.py` | Controller state, settings (`WRITABLE`) and the safe write queue |
+| `estyma_local/controller.py` | Controller state and the safe write queue |
+| `estyma_local/writable.py` | **The writable settings** (`WRITABLE`): allow-list, limits, read-back decoding, `tested` flag |
+| `estyma_local/timers.py` | Weekly timer hour masks and their `06-22` text form |
 | `estyma_local/catalog.py` | **Everything known about the registers**: labels, decoding, ranges, value names, alarm texts |
 | `estyma_local/decode.py` | **Decoding of raw values and the one rule for corrupted reads**, used by the monitor, registers page, settings and MQTT |
 | `estyma_local/monitor.py` | Decoded values and history for the monitor page and MQTT |
@@ -30,7 +32,8 @@ installable (`pip install .`, extras `mqtt` and `cloud`).
 | `estyma_local/auth.py` | Web UI login: admin and viewer users, sessions, failed-login limit |
 | `estyma_local/version.py` | Version for the footer, `/api/health` and MQTT discovery (build args, `git describe` or `dev`) |
 | `estyma_local/registers.py` | Raw register table for `/registers` |
-| `estyma_local/web.py` + `pages/` | Web UI on port 8089; every page and API call is one entry in `WebHandler.GET` / `POST`; `/logs` is built in `web.py` |
+| `estyma_local/web.py` + `pages/` | Web UI on port 8089; every page and API call is one entry in `WebHandler.GET` / `POST` |
+| `estyma_local/web_logs.py`, `web_events.py` | Parts of `WebHandler` (mixins): the `/logs` page with downloads and deleting, and `/api/events` with its CSV |
 | `estyma_local/mqtt_publisher.py` | MQTT publisher with Home Assistant discovery |
 | `estyma_local/cloud_monitor.py`, `cloud_recorder.py` | Optional polling of the Estyma cloud |
 | `estyma_local/analysis/` | Log analysis: `summarize_logs`, `compare_cloud_proxy` (run with `python3 -m estyma_local.analysis.<name>`) |
