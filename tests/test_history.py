@@ -168,6 +168,68 @@ class MonitorRefillTest(unittest.TestCase):
         store.close()
 
 
+class RangeHistoryTest(unittest.TestCase):
+    """Custom chart ranges (/api/history) read from the store."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.store = H.HistoryStore(self.dir)
+        self.addCleanup(self.store.close)
+        self.mon = Monitor(self.dir, 48, store=self.store)
+
+    def test_changes_only_the_asked_registers(self):
+        self.store.record(T0, report())
+        self.store.record(T0 + 40, report(r8193_1=706, r8466_1=500))
+        start, rows = self.store.changes([8193], T0 + 20, T0 + 100)
+        self.assertEqual(start, {8193: (T0, 705)})
+        self.assertEqual(list(rows), [(T0 + 40, 8193, 706)])
+
+    def test_range_older_than_memory(self):
+        old = T0 - 30 * 86400  # far before the in-memory window
+        for i in range(10):
+            self.store.record(old + 60 * i, report(r8193_1=700 + i))
+        out = self.mon.range_history(old + 150, old + 3600)
+        self.assertEqual(out["history"]["t"], [old + 180 + 60 * i for i in range(7)])
+        self.assertEqual(out["history"]["boiler"][0], 70.3)
+        self.assertEqual(out["gap"], H.STALE_S)
+        self.assertIn("boiler", out["fields"])
+
+    def test_values_gone_after_stale(self):
+        self.store.record(T0, report())
+        gone = report(r8193_1=706)
+        del gone[(8466, 1)]
+        self.store.record(T0 + H.STALE_S + 100, gone)
+        h = self.mon.range_history(T0 - 10, T0 + 2 * H.STALE_S)["history"]
+        self.assertIsNotNone(h["buffer_top"][0])
+        self.assertIsNone(h["buffer_top"][-1])
+
+    def test_long_ranges_are_thinned(self):
+        for i in range(3000):
+            self.store.record(T0 + 20 * i, report(r8193_1=700 + i % 50))
+        h = self.mon.range_history(T0, T0 + 20 * 3000, max_points=100)["history"]
+        self.assertLessEqual(len(h["t"]), 101)
+        self.assertGreater(len(h["t"]), 50)
+
+    def test_api(self):
+        self.store.record(T0, report())
+        self.store.record(T0 + 40, report(r8193_1=706))
+        srv = start_web("127.0.0.1", 0, self.dir, no_login_for_tests=True, monitor=self.mon)
+        self.addCleanup(srv.shutdown)
+
+        def get(q):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/api/history?{q}") as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        st, j = get(f"from={T0 - 10}&to={T0 + 100}")
+        self.assertEqual(st, 200)
+        self.assertEqual(j["history"]["boiler"], [70.5, 70.6])
+        self.assertEqual(get(f"from={T0}&to={T0}")[0], 400)
+        self.assertEqual(get("from=x")[0], 400)
+        self.assertEqual(get(f"from={T0}&to={T0 + 400 * 86400}")[0], 400)
+
+
 class WebTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()

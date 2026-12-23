@@ -132,6 +132,7 @@ class WebHandler(LogFilesMixin, EventsMixin, BaseHTTPRequestHandler):
         "/settings": ("_app_settings_page", None),   # this app; the heating's are on /heating
         "/all.zip": ("_zip", None),
         "/api/monitor": ("_api_monitor", "monitor"),
+        "/api/history": ("_api_history", "monitor"),
         "/api/registers": ("_api_registers", "monitor"),
         "/api/control": ("_api_control", "controller"),
         "/api/settings": ("_api_settings", "controller"),
@@ -354,6 +355,22 @@ class WebHandler(LogFilesMixin, EventsMixin, BaseHTTPRequestHandler):
             hours = 24
         hours = min(max(hours, 0.1), 24 * 30)
         self._json(200, self.monitor.snapshot(hours))
+
+    MAX_RANGE_S = 366 * 86400
+
+    def _api_history(self, query: str):
+        """Chart history of a custom range: ?from=&to= in Unix seconds."""
+        q = urllib.parse.parse_qs(query)
+        try:
+            since = float(q["from"][0])
+            until = float(q.get("to", [time.time()])[0])
+        except (KeyError, ValueError):
+            return self._json(400, {"error": "from and to must be Unix times"})
+        if not until > since:
+            return self._json(400, {"error": "the end must be after the start"})
+        if until - since > self.MAX_RANGE_S:
+            return self._json(400, {"error": "at most 366 days at once"})
+        self._json(200, self.monitor.range_history(since, until))
 
     def _api_registers(self, _query):
         self._json(200, {"now": time.time(), "loading": self.monitor.loading,

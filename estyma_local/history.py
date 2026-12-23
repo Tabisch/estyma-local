@@ -155,6 +155,23 @@ class HistoryStore:
                 i += 1
             yield t, {k: v for k, (seen, v) in state.items() if t - seen <= STALE_S}
 
+    def changes(self, regs, since: float, until: float, idx: int = 1):
+        """Values of a few registers in [since, until): (start, rows).
+        ``start`` is {reg: (t, raw)}, the last value of each written in the
+        ``STALE_S`` before ``since``; ``rows`` iterates (t, reg, raw) in time
+        order (a cursor, read it before the next call)."""
+        regs = sorted(set(regs))
+        marks = ",".join("?" * len(regs))
+        since, until = int(since), int(until)
+        with self._lock:
+            start = self._db.execute(
+                f"SELECT reg, val, max(t) FROM vals WHERE t < ? AND t >= ? AND idx = ? "
+                f"AND reg IN ({marks}) GROUP BY reg", (since, since - STALE_S, idx, *regs)).fetchall()
+            rows = self._db.execute(
+                f"SELECT t, reg, val FROM vals WHERE t >= ? AND t < ? AND idx = ? "
+                f"AND reg IN ({marks}) ORDER BY t", (since, until, idx, *regs)).fetchall()
+        return {reg: (t, val) for reg, val, t in start}, rows
+
     def series(self, reg: int, idx: int = 1, since: float = 0, until: float | None = None):
         """[(t, raw)] of one register, changes only."""
         with self._lock:

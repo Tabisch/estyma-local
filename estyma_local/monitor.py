@@ -281,16 +281,69 @@ class Monitor:
                 "last_write": self.last_write,
                 "alarms": self._alarm_list(),
             }
-        # Downsample evenly so the page stays light over long ranges.
-        if len(hist) > max_points:
-            step = len(hist) / max_points
-            hist = [hist[int(i * step)] for i in range(max_points)] + [hist[-1]]
-        out["history"] = {"t": [round(t) for t, _ in hist]}
-        for k in HISTORY_KEYS:
-            out["history"][k] = [p.get(k) for _, p in hist]
+        out["history"] = _history_json(_downsample(hist, max_points))
         out["last_hour"] = {"exchanges": len(recent), "ok": sum(1 for _, ok in recent if ok)}
         out["fields"] = meta()
         return out
+
+    def range_history(self, since: float, until: float, max_points: int = 1500) -> dict:
+        """Chart history of any time range (the custom range on the page):
+        from the history store, which goes back further than the in-memory
+        ``MONITOR_HISTORY_HOURS``; without a store from memory."""
+        if self.store is None:
+            with self._lock:
+                hist = [(t, p) for t, p in self.history if since <= t < until]
+        else:
+            hist = self._store_history(since, until, max_points)
+        # Store points are only written on changes (and hourly), so the page
+        # must not break the line until a value is really gone.
+        from .history import STALE_S
+        return {"from": since, "to": until, "history": _history_json(_downsample(hist, max_points)),
+                "gap": STALE_S if self.store is not None else None, "fields": meta()}
+
+    def _store_history(self, since: float, until: float, max_points: int) -> list:
+        """Points at the change times of the chart registers, each with every
+        value known then (values unseen for ``STALE_S`` count as gone). Over
+        long ranges only the first change per time bucket is kept, so a year
+        does not build millions of points."""
+        from .history import STALE_S
+        reg_key = {KEY_REG[k]: k for k in HISTORY_KEYS}
+        start, rows = self.store.changes(reg_key, since, until)
+        state = {reg: v for reg, v in start.items()}  # reg -> (seen, raw)
+        bucket = max(1.0, (until - since) / (max_points * 2))
+        hist, last_b, i = [], None, 0
+        while i < len(rows):
+            t = rows[i][0]
+            while i < len(rows) and rows[i][0] == t:
+                state[rows[i][1]] = (t, rows[i][2])
+                i += 1
+            b = int((t - since) // bucket)
+            if b == last_b:
+                continue
+            last_b = b
+            point = {}
+            for reg, (seen, raw) in state.items():
+                if t - seen <= STALE_S:
+                    v = D.value(reg, raw)
+                    if v is not None:
+                        point[reg_key[reg]] = v
+            hist.append((t, point))
+        return hist
+
+
+def _downsample(hist: list, max_points: int) -> list:
+    """Every n-th point, so the page stays light over long ranges."""
+    if len(hist) <= max_points:
+        return hist
+    step = len(hist) / max_points
+    return [hist[int(i * step)] for i in range(max_points)] + [hist[-1]]
+
+
+def _history_json(hist: list) -> dict:
+    out = {"t": [round(t) for t, _ in hist]}
+    for k in HISTORY_KEYS:
+        out[k] = [p.get(k) for _, p in hist]
+    return out
 
 
 def _between(text: str, start: str, end: str) -> str | None:
