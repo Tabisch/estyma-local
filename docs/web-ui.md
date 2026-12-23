@@ -36,6 +36,11 @@ discovery's `origin.sw_version`).
   The history is kept in memory and rebuilt from the logs in the volume when
   the container starts. The same data is available as JSON at
   `/api/monitor?hours=24`.
+  *Custom* next to the 1 h ... 48 h buttons picks any start and end (up to
+  366 days at once); the arrows move the range by its own length. Custom
+  ranges are read from `history.sqlite3`, so they reach back to the first
+  recorded day, beyond `MONITOR_HISTORY_HOURS`. Long ranges are thinned to
+  about 1500 points. JSON at `/api/history?from=<unix>&to=<unix>`.
 - **Events** (`/events`): a permanent log of every write and every alarm,
   kept in `history.sqlite3` (tables `writes` and `alarms`) without a time
   limit. *Writes* lists each write to the controller with time, setting,
