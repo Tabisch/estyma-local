@@ -472,11 +472,13 @@ function drawCharts() {
         `<button type="button" data-series="${k}" aria-pressed="${!hidden[k]}"><i style="background:var(${col})"></i>${esc(L(k))}</button>`).join("")}</div>` : "") +
       `<svg></svg><div class="tip"></div></div>`).join("");
   }
-  // Legend of the burner states in the range shown (state 0 "off" has no band).
-  const segs = view().burner, seen = [...new Set(segs.map((g) => g[2]))].filter((v) => v !== 0).sort((a, b) => a - b);
+  // Legend: every known state with a band (state 0 "off" has none), plus
+  // unknown states that occur in the range shown.
+  const segs = view().burner, known = Object.keys(BS_COLORS).map(Number);
+  const seen = [...new Set([...known, ...segs.map((g) => g[2])])].filter((v) => v !== 0).sort((a, b) => a - b);
   $("bsbar").hidden = !segs.length;
   $("bs-show").checked = showBurner;
-  $("bs-keys").innerHTML = showBurner ? seen.map((v) => `<span><i style="background:var(${bsColor(v)})"></i>${esc(bsName(v))}</span>`).join("") : "";
+  $("bs-keys").innerHTML = showBurner ? seen.map((v) => `<span><i style="background:${v === 10 ? "repeating-linear-gradient(45deg, var(--b10) 0 2px, transparent 2px 4px); outline: 1px solid var(--b10); outline-offset: -1px" : `var(${bsColor(v)})`}"></i>${esc(bsName(v))}</span>`).join("") : "";
   CHARTS.forEach((c, i) => drawChart($("c" + i), c));
 }
 
@@ -521,9 +523,12 @@ function drawChart(el, cfg) {
   // half a pixel are joined to their neighbour of the same state.
   let s = "";
   if (showBurner) {
+    // Errors are striped red, so they stand out from modulation's red.
+    s += `<defs><pattern id="bs-err-${el.id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+      `<rect width="6" height="6" style="fill:var(--b10);fill-opacity:var(--bop)"/><rect width="2.5" height="6" style="fill:var(--b10);fill-opacity:.45"/></pattern></defs>`;
     let last = null;
     for (const [a, b, v] of V.burner) {
-      if (v === 0 || b < tMin || a > tMax) { last = null; continue; }
+      if (v === 0 || b < tMin || a > tMax) { if (last) s += bandRect(last); last = null; continue; }
       const x0 = Math.max(PL, x(a)), x1 = Math.min(W - R, x(b));
       if (last && last.v === v && x0 - last.x1 < 0.5) { last.x1 = x1; continue; }
       if (last) s += bandRect(last);
@@ -532,7 +537,7 @@ function drawChart(el, cfg) {
     if (last) s += bandRect(last);
   }
   function bandRect(g) {
-    return `<rect x="${g.x0.toFixed(1)}" y="${Tp}" width="${Math.max(0.6, g.x1 - g.x0).toFixed(1)}" height="${H - Tp - B}" style="fill:var(${bsColor(g.v)});fill-opacity:${g.v === 10 ? "calc(var(--bop) * 2)" : "var(--bop)"}"/>`;
+    return `<rect x="${g.x0.toFixed(1)}" y="${Tp}" width="${Math.max(0.6, g.x1 - g.x0).toFixed(1)}" height="${H - Tp - B}" style="${g.v === 10 ? "fill:url(#bs-err-" + el.id + ")" : `fill:var(${bsColor(g.v)});fill-opacity:var(--bop)`}"/>`;
   }
   s += ticks.map((v) => `<line x1="${PL}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${PL - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
   const pxPerS = (W - PL - R) / (tMax - tMin);
