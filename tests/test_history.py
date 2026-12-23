@@ -14,7 +14,7 @@ from fixtures import report, request_body
 
 from estyma_local import history as H
 from estyma_local import raw_logs as R
-from estyma_local.monitor import Monitor
+from estyma_local.monitor import Monitor, burner_segments
 from estyma_local.server import ExchangeLog
 from estyma_local.web import start_web
 
@@ -168,6 +168,15 @@ class MonitorRefillTest(unittest.TestCase):
         store.close()
 
 
+class BurnerSegmentsTest(unittest.TestCase):
+    def test_runs_and_gaps(self):
+        pts = [(0, 0), (20, 0), (40, 1), (60, 1), (80, None), (100, 5), (1000, 5), (1020, 0)]
+        self.assertEqual(burner_segments(pts, 300, 20, 2000),
+                         [[0, 40, 0], [40, 100, 1], [100, 120, 5], [1000, 1020, 5], [1020, 1040, 0]])
+        self.assertEqual(burner_segments([(0, 5)], 300, 20, 10), [[0, 10, 5]])
+        self.assertEqual(burner_segments([], 300, 20, 10), [])
+
+
 class RangeHistoryTest(unittest.TestCase):
     """Custom chart ranges (/api/history) read from the store."""
 
@@ -209,6 +218,21 @@ class RangeHistoryTest(unittest.TestCase):
         h = self.mon.range_history(T0, T0 + 20 * 3000, max_points=100)["history"]
         self.assertLessEqual(len(h["t"]), 101)
         self.assertGreater(len(h["t"]), 50)
+
+    def test_burner_segments_full_resolution(self):
+        # A 2-minute ignition inside a long range survives the thinning.
+        for i in range(3000):
+            state = 1 if 1000 <= i < 1006 else 5 if i >= 1006 else 0
+            self.store.record(T0 + 20 * i, report(r8199_1=state))
+        out = self.mon.range_history(T0, T0 + 20 * 3000, max_points=100)
+        self.assertEqual([g[2] for g in out["burner"]], [0, 1, 5])
+        self.assertEqual(out["burner"][1][:2], [T0 + 20000, T0 + 20120])
+
+    def test_burner_state_from_before_the_range(self):
+        self.store.record(T0, report(r8199_1=5))
+        self.store.record(T0 + 600, report(r8199_1=0))
+        out = self.mon.range_history(T0 + 300, T0 + 900)
+        self.assertEqual(out["burner"][0], [T0 + 300, T0 + 600, 5])
 
     def test_api(self):
         self.store.record(T0, report())

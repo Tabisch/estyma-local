@@ -41,6 +41,11 @@ discovery's `origin.sw_version`).
   ranges are read from `history.sqlite3`, so they reach back to the first
   recorded day, beyond `MONITOR_HISTORY_HOURS`. Long ranges are thinned to
   about 1500 points. JSON at `/api/history?from=<unix>&to=<unix>`.
+  The charts show the burner state (ignition, glowing, modulation, sustain,
+  burn-out, cleaning, error) as coloured bands behind the lines; *Burner
+  state as background* switches them off. The bands are computed from every
+  report (`burner` segments `[start, end, state]` in both JSON answers), so
+  short states like ignition stay visible over long ranges.
 - **Events** (`/events`): a permanent log of every write and every alarm,
   kept in `history.sqlite3` (tables `writes` and `alarms`) without a time
   limit. *Writes* lists each write to the controller with time, setting,
