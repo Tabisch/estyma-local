@@ -4,6 +4,8 @@
 <title>Estyma monitor</title>
 <!--#common.css-->
 <style>
+:root { --b1: #f2c200; --b2: #ff8a3d; --b5: #e8453c; --b6: #8d99ae; --b7: #4dabf7; --b8: #d0a0e8; --b10: #c62828; --bx: #999; --bop: .15; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bop: .2; } }
 :root { --grid: #ecebe7; --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --grid: #262624; --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }
@@ -80,6 +82,11 @@ dialog.fuel::backdrop { background: rgba(0,0,0,.45); }
 .custom .step { display: inline-flex; gap: .3rem; }
 .custom .note { margin: 0; }
 .custom[hidden] { display: none; }
+.bsbar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; margin: -.2rem 0 .6rem; font-size: .82rem; color: var(--text-2); }
+.bsbar[hidden] { display: none; }
+.bsbar label { cursor: pointer; }
+.bskeys { display: inline-flex; flex-wrap: wrap; gap: .2rem .8rem; }
+.bskeys i { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; margin-right: .3rem; vertical-align: -1px; }
 .h2link { font-size: .85rem; font-weight: 400; color: var(--accent); text-decoration: none; margin-left: .5rem; }
 </style></head><body><main>
 <header>
@@ -108,6 +115,7 @@ dialog.fuel::backdrop { background: rgba(0,0,0,.45); }
   <span class="step"><button class="btn" type="button" id="c-prev" data-i18n-title="r.prev" title="Earlier">&#9664;</button><button class="btn" type="button" id="c-next" data-i18n-title="r.next" title="Later">&#9654;</button></span>
   <span class="note" id="c-note"></span>
 </form>
+<div class="bsbar" id="bsbar" hidden><label><input type="checkbox" id="bs-show"> <span data-i18n="bsb.show">Burner state as background</span></label><span class="bskeys" id="bs-keys"></span></div>
 <div class="charts" id="charts"></div>
 
 <div id="alarm-box" hidden>
@@ -178,6 +186,7 @@ const I18N = withNav({
     "c.lastwrite": "Last write to the controller", "c.local": "local", "c.cloud": "cloud", "c.none": "none seen",
     "c.mode": "Server mode", "c.answeredlocal": "answered locally",
     "ch.temps": "Temperatures", "ch.flue": "Flue gas temperature", "ch.power": "Burner power", "ch.o2": "Oxygen in flue gas",
+    "bsb.show": "Burner state as background", "tip.burner": "Burner",
     "r.custom": "Custom", "r.from": "From", "r.to": "To", "r.show": "Show", "r.prev": "Earlier", "r.next": "Later",
     "r.loading": "Loading…", "r.bad": "The end must be after the start.", "r.long": "At most 366 days at once.", "r.err": "Could not load the range ({e})",
     "ch.nodata": "No data in this range", "ch.noseries": "All lines hidden, click a name above", "ch.toggle": "Click a name to show or hide its line",
@@ -234,6 +243,7 @@ const I18N = withNav({
     "c.lastwrite": "Letzter Schreibbefehl an den Regler", "c.local": "lokal", "c.cloud": "Cloud", "c.none": "keiner gesehen",
     "c.mode": "Server-Modus", "c.answeredlocal": "lokal beantwortet",
     "ch.temps": "Temperaturen", "ch.flue": "Abgastemperatur", "ch.power": "Brennerleistung", "ch.o2": "Sauerstoff im Abgas",
+    "bsb.show": "Brennerzustand als Hintergrund", "tip.burner": "Brenner",
     "r.custom": "Eigener", "r.from": "Von", "r.to": "Bis", "r.show": "Anzeigen", "r.prev": "Früher", "r.next": "Später",
     "r.loading": "Lädt…", "r.bad": "Das Ende muss nach dem Anfang liegen.", "r.long": "Höchstens 366 Tage auf einmal.", "r.err": "Zeitraum konnte nicht geladen werden ({e})",
     "ch.nodata": "Keine Daten in diesem Zeitraum", "ch.noseries": "Alle Linien ausgeblendet, oben einen Namen anklicken", "ch.toggle": "Namen anklicken, um die Linie ein- oder auszublenden",
@@ -328,6 +338,12 @@ let hours = 24, data = null;
 // Custom range (start/end picked on the page): {from, to} in Unix seconds and
 // its history from /api/history; null while a preset (1 h ... 48 h) is shown.
 let custom = null, customData = null, customAt = 0;
+// Burner state bands behind the charts (on by default; remembered).
+let showBurner = true;
+try { showBurner = localStorage.getItem("estyma-burner-bg") !== "0"; } catch (e) {}
+const BS_COLORS = { 1: "--b1", 2: "--b2", 5: "--b5", 6: "--b6", 7: "--b7", 8: "--b8", 10: "--b10" };
+const bsColor = (v) => BS_COLORS[v] || "--bx";
+const bsName = (v) => (I18N[lang]["bs." + v] || I18N.en["bs." + v]) ? T("bs." + v) : T("state", { v });
 try { const h = +localStorage.getItem("estyma-hours"); if ([1, 6, 24, 48].includes(h)) hours = h; } catch (e) {}
 
 const CHARTS = [
@@ -456,15 +472,20 @@ function drawCharts() {
         `<button type="button" data-series="${k}" aria-pressed="${!hidden[k]}"><i style="background:var(${col})"></i>${esc(L(k))}</button>`).join("")}</div>` : "") +
       `<svg></svg><div class="tip"></div></div>`).join("");
   }
+  // Legend of the burner states in the range shown (state 0 "off" has no band).
+  const segs = view().burner, seen = [...new Set(segs.map((g) => g[2]))].filter((v) => v !== 0).sort((a, b) => a - b);
+  $("bsbar").hidden = !segs.length;
+  $("bs-show").checked = showBurner;
+  $("bs-keys").innerHTML = showBurner ? seen.map((v) => `<span><i style="background:var(${bsColor(v)})"></i>${esc(bsName(v))}</span>`).join("") : "";
   CHARTS.forEach((c, i) => drawChart($("c" + i), c));
 }
 
 // What the charts show: the preset window up to now, or the custom range.
 function view() {
   if (custom) return customData
-    ? { h: customData.history, tMin: customData.from, tMax: customData.to, gap: customData.gap || 180 }
-    : { h: { t: [] }, tMin: custom.from, tMax: custom.to, gap: 180 };
-  return { h: data.history, tMin: data.now - hours * 3600, tMax: data.now, gap: 180 };
+    ? { h: customData.history, tMin: customData.from, tMax: customData.to, gap: customData.gap || 180, burner: customData.burner || [] }
+    : { h: { t: [] }, tMin: custom.from, tMax: custom.to, gap: 180, burner: [] };
+  return { h: data.history, tMin: data.now - hours * 3600, tMax: data.now, gap: 180, burner: data.burner || [] };
 }
 
 function niceTicks(lo, hi, n) {
@@ -496,7 +517,24 @@ function drawChart(el, cfg) {
   const x = (v) => PL + (v - tMin) / (tMax - tMin) * (W - PL - R);
   const y = (v) => Tp + (hi - v) / (hi - lo) * (H - Tp - B);
   const gap = Math.max(V.gap, span / 200); // break the line over gaps in the data
-  let s = ticks.map((v) => `<line x1="${PL}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${PL - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
+  // Burner state bands first, so they lie behind grid and lines. Bands under
+  // half a pixel are joined to their neighbour of the same state.
+  let s = "";
+  if (showBurner) {
+    let last = null;
+    for (const [a, b, v] of V.burner) {
+      if (v === 0 || b < tMin || a > tMax) { last = null; continue; }
+      const x0 = Math.max(PL, x(a)), x1 = Math.min(W - R, x(b));
+      if (last && last.v === v && x0 - last.x1 < 0.5) { last.x1 = x1; continue; }
+      if (last) s += bandRect(last);
+      last = { x0, x1, v };
+    }
+    if (last) s += bandRect(last);
+  }
+  function bandRect(g) {
+    return `<rect x="${g.x0.toFixed(1)}" y="${Tp}" width="${Math.max(0.6, g.x1 - g.x0).toFixed(1)}" height="${H - Tp - B}" style="fill:var(${bsColor(g.v)});fill-opacity:${g.v === 10 ? "calc(var(--bop) * 2)" : "var(--bop)"}"/>`;
+  }
+  s += ticks.map((v) => `<line x1="${PL}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${PL - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
   const pxPerS = (W - PL - R) / (tMax - tMin);
   // Over more than 1.5 days the labels carry the date, over a week only the date.
   const long = span > 36 * 3600;
@@ -538,6 +576,10 @@ function drawChart(el, cfg) {
       rowsHtml += `<div><i style="background:var(${col})"></i>${cfg.series.length > 1 ? esc(L(k)) + ": " : ""}<b>${v == null ? "–" : fmt(v, k === "o2" ? 2 : 1)} ${cfg.unit}</b></div>`;
     });
     g.style.display = "";
+    if (showBurner) {
+      const seg = V.burner.find(([a, b]) => a <= t[best] && t[best] < b);
+      if (seg) rowsHtml += `<div class="muted">${esc(T("tip.burner"))}: ${esc(bsName(seg[2]))}</div>`;
+    }
     tip.innerHTML = `<div class="muted">${stamp(t[best])}</div>` + rowsHtml;
     tip.style.display = "block";
     const cx = xi * r.width / W + svg.offsetLeft, tw = tip.offsetWidth;
@@ -610,6 +652,12 @@ $("range").addEventListener("click", (e) => {
   load();
 });
 for (const x of $("range").children) x.classList.toggle("on", +x.dataset.h === hours);
+
+$("bs-show").addEventListener("change", (e) => {
+  showBurner = e.target.checked;
+  try { localStorage.setItem("estyma-burner-bg", showBurner ? "1" : "0"); } catch (err) {}
+  if (data) drawCharts();
+});
 
 // -- custom range --------------------------------------------------------------
 const pad2 = (n) => String(n).padStart(2, "0");

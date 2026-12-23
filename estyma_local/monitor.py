@@ -65,6 +65,9 @@ SINGLE_SETTINGS = [
 ]
 KEY_REG = {k: reg for k, _, reg, _ in LIVE + SINGLE_SETTINGS + SETTINGS}
 
+REPORT_S = 20       # the controller reports about every 20 s
+MEMORY_GAP_S = 300  # longer without a report counts as no data (chart line breaks)
+
 # Values kept in the history (for the charts); the rest is "current" only.
 HISTORY_KEYS = ["boiler", "buffer_top", "buffer_bottom", "circuit1", "outside",
                 "flue", "o2", "power", "burner_state", "boiler_pump", "boiler_calc"]
@@ -282,6 +285,10 @@ class Monitor:
                 "alarms": self._alarm_list(),
             }
         out["history"] = _history_json(_downsample(hist, max_points))
+        # Burner state for the chart background, from every point (short
+        # states like ignition would get lost in the thinned history).
+        out["burner"] = burner_segments(((t, p.get("burner_state")) for t, p in hist),
+                                        MEMORY_GAP_S, REPORT_S, now)
         out["last_hour"] = {"exchanges": len(recent), "ok": sum(1 for _, ok in recent if ok)}
         out["fields"] = meta()
         return out
@@ -290,16 +297,32 @@ class Monitor:
         """Chart history of any time range (the custom range on the page):
         from the history store, which goes back further than the in-memory
         ``MONITOR_HISTORY_HOURS``; without a store from memory."""
+        end = min(until, time.time())
         if self.store is None:
             with self._lock:
                 hist = [(t, p) for t, p in self.history if since <= t < until]
+            burner = burner_segments(((t, p.get("burner_state")) for t, p in hist),
+                                     MEMORY_GAP_S, REPORT_S, end)
         else:
             hist = self._store_history(since, until, max_points)
+            burner = self._store_burner(since, until, end)
         # Store points are only written on changes (and hourly), so the page
         # must not break the line until a value is really gone.
         from .history import STALE_S
         return {"from": since, "to": until, "history": _history_json(_downsample(hist, max_points)),
-                "gap": STALE_S if self.store is not None else None, "fields": meta()}
+                "gap": STALE_S if self.store is not None else None, "burner": burner,
+                "fields": meta()}
+
+    def _store_burner(self, since: float, until: float, end: float) -> list:
+        """Burner state segments from the store at full resolution. The store
+        writes changes and an hourly keyframe, so a value holds until the next
+        row or, with none for ``STALE_S``, counts as gone."""
+        from .history import STALE_S
+        reg = KEY_REG["burner_state"]
+        before = self.store.series(reg, since=since - STALE_S, until=since)[-1:]
+        rows = before + self.store.series(reg, since=since, until=until)
+        pts = ((max(t, since), D.value(reg, raw)) for t, raw in rows)
+        return burner_segments(pts, STALE_S, STALE_S, end)
 
     def _store_history(self, since: float, until: float, max_points: int) -> list:
         """Points at the change times of the chart registers, each with every
@@ -344,6 +367,29 @@ def _history_json(hist: list) -> dict:
     for k in HISTORY_KEYS:
         out[k] = [p.get(k) for _, p in hist]
     return out
+
+
+def burner_segments(points, max_gap: float, tail: float, end: float) -> list:
+    """[[start, end, state]] of the burner state from (t, state) samples in
+    time order: one segment per run of equal states. A run ends at the next
+    sample with another state, or ``tail`` after its last sample when the
+    next one is more than ``max_gap`` later (no data in between)."""
+    segs, cur = [], None  # cur = [start, last seen, state]
+    for t, v in points:
+        if v is None:
+            continue
+        if cur is not None:
+            if t - cur[1] <= max_gap:
+                if v == cur[2]:
+                    cur[1] = t
+                    continue
+                segs.append([cur[0], t, cur[2]])
+            else:
+                segs.append([cur[0], cur[1] + tail, cur[2]])
+        cur = [t, t, v]
+    if cur is not None:
+        segs.append([cur[0], max(cur[1], min(cur[1] + tail, end)), cur[2]])
+    return [[round(a), round(b), v] for a, b, v in segs]
 
 
 def _between(text: str, start: str, end: str) -> str | None:
